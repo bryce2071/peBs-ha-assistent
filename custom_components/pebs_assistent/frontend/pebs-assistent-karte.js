@@ -72,7 +72,7 @@
  * - Ab 1.58.2: „… zuklappen“ zusätzlich am Ende jedes offenen Bereichs (_fussKnopf) – Zu entscheiden, Erledigt,
  *   Beantwortete Rückfragen, zugeklappte Gruppen in Zahlungen, Eingelöst bei den Rezepten.
  */
-const VERSION = "1.128.0";
+const VERSION = "1.128.1";
 const ABLESEN_ZAEHLER = { strom: ["Strom (Bezug, 1.8.0)", "kWh"], einspeisung: ["Einspeisung (2.8.0)", "kWh"], wasser: ["Wasser", "m³"], gas: ["Gas", "m³"] };
 /* Merkmal für die gemeinsame Ansicht (Ansehen, Zoomen, Drucken) an einem Link, Knopf oder Bild */
 const ansehenMerkmal = (o) => ` data-pebs-ansehen="${esc(JSON.stringify(o))}"`;
@@ -2241,6 +2241,49 @@ const PebsLaden = {
 };
 // ------------------------------------------------------------------ Ende „Dokument laden, ohne hängen zu bleiben“
 
+// ------------------------------------------------------------------ Reiterleiste halten (gleich in allen peBs-Karten damit)
+// Passt die Reiterleiste nicht ganz ins Bild, rollt sie waagerecht. Zeichnet die Karte alles neu, ist die Leiste ein neues
+// Element und stünde wieder am Anfang – der gerade angetippte Reiter wäre nicht mehr zu sehen. Der Baustein merkt sich, wie
+// weit sie gerollt ist, und setzt das vor dem nächsten Bild wieder ein. Nach einem Wechsel des Reiters (auch durch einen
+// Sprung) rollt er nur so weit, dass der gewählte ganz zu sehen ist.
+// Einbinden: PebsReiter.anbinden(this.shadowRoot) direkt nach attachShadow; mehrfaches Anbinden schadet nicht.
+const PebsReiter = {
+  gebunden: new WeakSet(),
+
+  anbinden(wurzel, auswahl = ".tabs") {
+    if (!wurzel || PebsReiter.gebunden.has(wurzel) || typeof MutationObserver === "undefined" || typeof wurzel.addEventListener !== "function") return;
+    PebsReiter.gebunden.add(wurzel);
+    let leiste = null; // die Leiste, die gerade im Bild ist
+    let links = 0; // wie weit sie gerollt ist
+    let reiter = ""; // der gewählte Reiter
+    let bild = 0;
+    const halten = (nochmal = true) => {
+      const l = wurzel.querySelector(auswahl);
+      if (!l) return;
+      const an = l.querySelector('.an, .aktiv, [aria-selected="true"]');
+      const name = an ? an.dataset.tab || an.dataset.wert || an.dataset.aktion || an.textContent : "";
+      if (l === leiste && name === reiter) return;
+      if (!l.clientWidth) { // ha-card zeigt ihren Inhalt erst im nächsten Schritt
+        if (nochmal && !bild) bild = requestAnimationFrame(() => { bild = 0; halten(false); });
+        return;
+      }
+      if (l !== leiste) { leiste = l; l.scrollLeft = links; }
+      if (name !== reiter) {
+        reiter = name;
+        const r = l.getBoundingClientRect(), a = an?.getBoundingClientRect();
+        if (a && a.left < r.left + 12) l.scrollLeft -= r.left + 12 - a.left;
+        else if (a && a.right > r.right - 12) l.scrollLeft += a.right - r.right + 12;
+      }
+      links = l.scrollLeft;
+    };
+    try {
+      wurzel.addEventListener("scroll", (ev) => { if (ev.target === leiste) links = leiste.scrollLeft; }, { passive: true, capture: true });
+      new MutationObserver(() => halten()).observe(wurzel, { childList: true, subtree: true });
+    } catch (_e) { /* Tests ohne echtes DOM: ohne Halt */ }
+  },
+};
+// ------------------------------------------------------------------ Ende „Reiterleiste halten“
+
 // ------------------------------------------------------------------ ✕ zum Leeren (gleich in allen peBs-Karten)
 // Jedes Eingabe- und Suchfeld (Text, Zahl, Suche, E-Mail, Telefon, Passwort, mehrzeilig) zeigt rechts ein ✕, sobald etwas
 // drinsteht: in Suchfeldern immer, in den anderen Feldern, solange man darin schreibt (am Rechner auch beim Darüberfahren).
@@ -4053,6 +4096,7 @@ class PebsAssistentKarte extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this._mk = new PebsMarkieren(this.shadowRoot);
     PebsLeeren.anbinden(this.shadowRoot); // ✕ zum Leeren in allen Eingabe- und Suchfeldern
+    PebsReiter.anbinden(this.shadowRoot); // Reiterleiste bleibt beim Neuzeichnen, wo sie ist
     PebsAuswahl.anbinden(this.shadowRoot, "select.st-wahl"); // Zustand als helles Feld mit Liste
     PebsAz.anbinden(this.shadowRoot); // Auswahllisten von A bis Z
     PebsKlappen.anbinden(this.shadowRoot); // Doppelpfeil und Zeile „Zuklappen“ an allem Aufklappbaren
@@ -8831,7 +8875,7 @@ class PebsAssistentKarte extends HTMLElement {
       `<b>peBs-Verbund (neu in 1.69):</b> Der Assistent ist die Zentrale für Meldungen, Aufgaben und Fragen aller peBs-Integrationen. Erledigst, ignorierst oder öffnest du etwas an einer Stelle wieder, gilt das überall, wo dieselbe Sache steht (gleiche Buchung, Bestellnummer, dasselbe Dokument, dieselbe Mail und gleiche Art der Meldung) – dort steht dann „erledigt in … am …“ mit „Wieder zeigen“. Claude-Fragen zu einem erledigten Eintrag werden abgebrochen bzw. als gelesen abgelegt, Aufgaben aus „Als Aufgabe“ in peBs Familienaufgaben abgehakt. Hakt Claude einen Eintrag nach deiner Frage ab, gilt auch das überall. Unter jedem Eintrag in den peBs-Karten steht zugeklappt „Dazu in anderen Integrationen: …“ – was die anderen dazu wissen, mit „Öffnen“. Welche Integrationen schon mitmachen, steht in den Einstellungen.`,
       `<b>Dazu in anderen Integrationen – auch hier (neu in 1.72):</b> Aufgeklappte Dokumente und Mails zeigen zugeklappt, was die anderen peBs-Integrationen dazu wissen: die Buchung in peBs Kontoauszüge (über die zugeordnete Zahlung oder die Rechnungs-, Kunden- bzw. Vertragsnummer), Hinweise dazu, Bestellungen und Aufgaben aus „Als Aufgabe“. Eine Aufgabe, die aus einem Hinweis entstanden ist, zeigt auch, was zu diesem Hinweis gehört (Buchung, Bestellung, Claude-Fragen). Wird etwas an einer Stelle erledigt, schließen auch die Claude-Fragen und Aufgaben der Einträge, an die es weitergeht.`,
       `<b>Dazu in anderen Integrationen – auch unter „Zu entscheiden“ (neu in 1.73):</b> Jeder Eintrag, den eine andere peBs-Integration hier zum Entscheiden hinlegt, zeigt zugeklappt, was die übrigen dazu wissen – über sein Dokument (Paperless) und die Bezüge, die die Integration mitgibt (z. B. beim Fahrtenbuch die Buchung einer Tankzahlung). So steht unter einer Tankzahlung die Buchung samt Verwendungszweck und ein Kassenzettel zur selben Zahlung, unter einem Beleg das Dokument und seine Buchung. Was die Integration selbst schon zeigt, steht dort nicht noch einmal.`,
-      `<b>Ansicht bleibt stehen (neu in 1.50):</b> Aufgeklapptes und angesprungene Einträge rollen nur so weit ins Bild, dass ihr Anfang zu sehen ist – nicht mehr ganz nach oben. An den oberen Rand kommt etwas nur, wenn du ausdrücklich dorthin springst: aus einer anderen Karte hierher oder (seit 1.58.1) über die Links „Hier: …“ oben im Reiter Zu tun, „(N neu)“ und „neue Antwort von Claude“. Was du antippst oder oben im Bild steht, bleibt beim Neuzeichnen wie bisher an seiner Stelle.`,
+      `<b>Ansicht bleibt stehen (neu in 1.50):</b> Aufgeklapptes und angesprungene Einträge rollen nur so weit ins Bild, dass ihr Anfang zu sehen ist – nicht mehr ganz nach oben. An den oberen Rand kommt etwas nur, wenn du ausdrücklich dorthin springst: aus einer anderen Karte hierher oder (seit 1.58.1) über die Links „Hier: …“ oben im Reiter Zu tun, „(N neu)“ und „neue Antwort von Claude“. Was du antippst oder oben im Bild steht, bleibt beim Neuzeichnen wie bisher an seiner Stelle. <b>Neu in 1.128.1:</b> Passt die Leiste mit den Reitern nicht ganz ins Bild, bleibt auch sie, wo du sie hingeschoben hast – vorher sprang sie beim Antippen an den Anfang zurück.`,
     ]);
   }
 

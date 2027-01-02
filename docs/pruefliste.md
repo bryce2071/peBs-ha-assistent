@@ -52,6 +52,7 @@ Gearbeitet wird wie ein Programm mit Haken, nicht aus dem Kopf:
 
 - [ ] Ganze Zeile antippbar, Doppelpfeil rechts, unten eine Zeile „Zuklappen“ (`PebsKlappen`).
 - [ ] Angetipptes öffnet sich an Ort und Stelle, nichts springt nach oben (`PebsPosition`, `PebsEinblenden`, `data-pebs-weiter`).
+- [ ] Auch die Reiterleiste bleibt beim Antippen, wo sie hingeschoben wurde, und der gewählte Reiter ist ganz zu sehen (`PebsReiter`).
 - [ ] ✕ in jedem Feld (`PebsLeeren`), Texte und Zahlen markierbar (`PebsMarkieren`), Rückmeldung beim Speichern (`PebsSpeichern`).
 - [ ] Jeder Knopf, der Daten holt, dreht sich; daneben „Zuletzt aktualisiert: TT.MM.JJJJ, HH:MM Uhr“ (`PebsAktualisieren`, `pebsStand`).
 - [ ] Auswahllisten mit Namen von A bis Z (`data-pebs-az`); Listen mit eigener Reihenfolge (Zeiträume, Zustand …) nicht.

@@ -17,7 +17,7 @@ import re
 import sys
 
 BAUSTEINE = ["PebsLeeren", "PebsMarkieren", "PebsPosition", "PebsAktualisieren", "PebsKlappen", "PebsLeiste", "PebsAz", "PebsAuswahl",
-             "PebsVerbund", "PebsWeitergeben", "PebsSpeichern", "PebsLaden", "PebsZoom", "PebsFelder", "PebsEinblenden", "PebsFuerDich"]
+             "PebsVerbund", "PebsWeitergeben", "PebsSpeichern", "PebsLaden", "PebsZoom", "PebsFelder", "PebsEinblenden", "PebsFuerDich", "PebsReiter"]
 EIGENE_FASSUNG = {("hausanalyse-karte.js", "PebsWeitergeben"), ("pebs-versicherungen-karte.js", "PebsWeitergeben"),
                   ("pebs-logs-auswertung-karte.js", "PebsEinblenden")}
 
@@ -25,6 +25,9 @@ EIGENE_FASSUNG = {("hausanalyse-karte.js", "PebsWeitergeben"), ("pebs-versicheru
 # die nur Texte des Nutzers zeigt – dort fehlt nichts
 OHNE_ERKLAERUNG = {"peBs-ha-infokachel-card", "peBs-ha-statistik-grenzlinie-card", "peBs-ha-tacho-marken-card", "peBs-ha-kreisdiagramm-card",
                    "peBs-ha-geraeteenergie-card", "peBs-ha-erklaerung-card"}
+
+# Reiterleiste passt auf jedem Gerät ganz hin (am 2.1.2027 im Test-Browser ab 340 px nachgemessen)
+REITER_PASSEN = {"leasing-cockpit-karte.js"}
 
 # Baustein (leer = immer) → Punkt, der in den Erklärungen stehen muss
 ERKLAERT = [
@@ -100,6 +103,12 @@ def pruefen(repo: str, ueblich: dict[str, str]) -> list[str]:
                 aus.append(f"Hinweis {name}:{nr}: Knopf „Ansehen“/„öffnen“ ohne gemeinsame Ansicht?")
             if re.search(r"<b>[^\n]*(neuen Tab|neuem Tab|im eigenen Fenster)", z) and not re.search(r"wie früher|Ohne (ihn|den)|Google|claude\.ai", z):
                 aus.append(f"Hinweis {name}:{nr}: Hilfetext spricht von neuem Tab/eigenem Fenster – stimmt das noch?")
+
+    # Reiterleiste, die waagerecht rollt und mit der Karte neu gezeichnet wird, springt ohne Baustein an den Anfang zurück (2.1.2027)
+    for name, text in dateien:
+        if re.search(r"""class="tabs"[^>]*>\$\{""", text) and re.search(r"\.tabs\s*\{[^}]*overflow-x:\s*auto", text) \
+                and not re.search(r"PebsReiter\.anbinden\(this|_reiterHalten\(", text) and name not in REITER_PASSEN:
+            aus.append(f"{name}: Reiterleiste springt beim Neuzeichnen an den Anfang (PebsReiter fehlt)")
 
     for f in glob.glob(os.path.join(repo, "custom_components/*/translations/*.json")):
         if re.search(r"<[A-Za-zÄÖÜäöü]", lesen(f)):
