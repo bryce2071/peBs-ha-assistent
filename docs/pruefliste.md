@@ -87,7 +87,7 @@ Gearbeitet wird wie ein Programm mit Haken, nicht aus dem Kopf:
 - [ ] Gemeinsame Bausteine unverändert und überall in derselben Fassung.
 - [ ] Bei „alle Karten“ auch die Karten in `www/` mitprüfen, die in den privaten Sicherungs-Repos liegen (wasserfilter, intelligente-startseitenhinweise,
       mg-ladeautomatik, tab-logos, legionellen, zugangs-alarm, einzelteile-sicherung) – vorher mit `add_repo` freischalten. Anlass: Am 2.1.2027 hieß es „keine
-      Abweichung“, diese Repos waren aber nicht dabei.
+      Abweichung“, sechs dieser Repos waren aber nicht dabei.
 - [ ] Zeitgeber über `nach_start.py`; lange Schleifen in Stücken.
 - [ ] Keine echten Namen, Adressen, Beträge oder Nummern in öffentlichen Repos; Lizenz und Haftungsausschluss vorhanden.
 - [ ] In Übersetzungen und `services.yaml` keine spitzen und keine geschweiften Klammern in Texten.
