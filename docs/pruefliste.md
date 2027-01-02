@@ -28,6 +28,8 @@ Gearbeitet wird wie ein Programm mit Haken, nicht aus dem Kopf:
 - [ ] Repo, CLAUDE.md und Hilfetexte nachziehen und auf GitHub hochladen.
 - [ ] Jede Anweisung und jede Frage an ihn in die dritte Liste eintragen, Erledigtes dort löschen. Fragt er „Was ist offen?“, kurz
       antworten: bei dir das, bei mir das.
+- [ ] Die globale Checkliste am Ende **jeder** Antwort mit Arbeit noch einmal ganz durchgehen, nicht nur einmal je Chat: Redet er weiter,
+      kommt Neues dazu, das sonst nirgends eingetragen wird. Wann er das Fenster schließt, weiß man vorher nicht.
 - [ ] Am Schluss nur eine Frage: Fehlt noch ein Haken? Erst wenn keiner fehlt, „fertig“ sagen, sonst das Offene nennen.
 
 ## 1. Erklärungen und Neuigkeiten
