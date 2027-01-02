@@ -18,6 +18,8 @@ Kommt eine Regel dazu, hier eine Zeile ergänzen (und, wenn es geht, im Werkzeug
       bleibt stehen, Volle Breite, Auswahllisten von A bis Z, Zuletzt aktualisiert – jeweils, wo es das in der Karte gibt.
 - [ ] Erklärungen nur hinter dem Fragezeichen (grün), Einstellungen nur hinter dem Zahnrad (blau), zu einem einzelnen Kasten das
       kleine Fragezeichen an dessen Überschrift.
+- [ ] Kleine Kacheln und Diagramme ohne Fragezeichen (Info-Kachel, Tacho, Kreisdiagramm, Statistik-Grenzlinie, Geräteenergie) brauchen
+      keine Erklärung in der Karte; im Werkzeug stehen sie unter `OHNE_ERKLAERUNG`.
 - [ ] README und CLAUDE.md sagen dasselbe wie die Karte.
 
 ## 2. Bedienung

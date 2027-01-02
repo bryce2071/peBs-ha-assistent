@@ -21,9 +21,14 @@ BAUSTEINE = ["PebsLeeren", "PebsMarkieren", "PebsPosition", "PebsAktualisieren",
 EIGENE_FASSUNG = {("hausanalyse-karte.js", "PebsWeitergeben"), ("pebs-versicherungen-karte.js", "PebsWeitergeben"),
                   ("pebs-logs-auswertung-karte.js", "PebsEinblenden")}
 
+# Karten ohne eigene Erklärung: kleine Kacheln und Diagramme (nur Werte, kein Platz für ein Fragezeichen) und die Erklärungs-Karte,
+# die nur Texte des Nutzers zeigt – dort fehlt nichts
+OHNE_ERKLAERUNG = {"peBs-ha-infokachel-card", "peBs-ha-statistik-grenzlinie-card", "peBs-ha-tacho-marken-card", "peBs-ha-kreisdiagramm-card",
+                   "peBs-ha-geraeteenergie-card", "peBs-ha-erklaerung-card"}
+
 # Baustein (leer = immer) → Punkt, der in den Erklärungen stehen muss
 ERKLAERT = [
-    ("PebsLeiste", "Fragezeichen und Zahnrad", r"Fragezeichen und Zahnrad|<b>(Fragezeichen|Zahnrad)</b>"),
+    ("PebsLeiste", "Fragezeichen und Zahnrad", r"Fragezeichen und Zahnrad|<b>(Fragezeichen|Zahnrad)</b>|<b>Fragezeichen über der Karte"),
     ("PebsKlappen", "Auf- und Zuklappen", r"Auf- und Zuklappen|Doppelpfeil und reagiert"),
     ("PebsMarkieren", "Markieren und kopieren", r"<b>Markieren und kopieren"),
     ("PebsLeeren", "✕ zum Leeren", r"<b>✕ zum Leeren|✕ zum Leeren[:“]"),
@@ -42,7 +47,7 @@ def lesen(pfad: str) -> str:
 
 
 def karten(repo: str) -> list[str]:
-    muster = ["custom_components/*/frontend/*.js", "custom_components/*/www/*.js", "*.js", "dist/*.js"]
+    muster = ["custom_components/*/frontend/*.js", "custom_components/*/www/*.js", "*.js", "dist/*.js", "www/*/*.js"]
     return sorted(f for m in muster for f in glob.glob(os.path.join(repo, m)))
 
 
@@ -74,7 +79,7 @@ def pruefen(repo: str, ueblich: dict[str, str]) -> list[str]:
             if k and ueblich.get(b) and k != ueblich[b] and (name, b) not in EIGENE_FASSUNG:
                 aus.append(f"{name}: {b} ist eine andere Fassung als in den meisten Karten")
 
-    for b, punkt, muster in ERKLAERT:
+    for b, punkt, muster in [] if os.path.basename(os.path.abspath(repo)) in OHNE_ERKLAERUNG else ERKLAERT:
         if re.search(rf"(?:const|class) {b}\b", alles) and not re.search(muster, sicht):
             aus.append(f"Erklärung fehlt: „{punkt}“")
 
