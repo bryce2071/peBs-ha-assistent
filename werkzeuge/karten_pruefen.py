@@ -78,6 +78,10 @@ def pruefen(repo: str, ueblich: dict[str, str]) -> list[str]:
         if re.search(rf"(?:const|class) {b}\b", alles) and not re.search(muster, sicht):
             aus.append(f"Erklärung fehlt: „{punkt}“")
 
+    # wer in den peBs Assistenten springt, erklärt auch den Weg zurück (Regel vom 2.1.2027)
+    if re.search(r"(pebsAssistent|\bpa)\??\.oeffnen\b", sicht) and "pebsAssistent" in sicht and "genau dorthin zurück" not in sicht:
+        aus.append("Erklärung fehlt: „Sprung in den Berater – und genau dorthin zurück“")
+
     if re.search(r"(:host|ha-card)\s*\{[^}]*max-width:\s*\d+px", sicht):
         aus.append("Höchstbreite am äußeren Rahmen (volle Breite)")
     kurz = sorted({int(x) for x in re.findall(r"expires:\s*(\d+)", sicht) if int(x) < 3600})

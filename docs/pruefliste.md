@@ -41,7 +41,9 @@ Kommt eine Regel dazu, hier eine Zeile ergänzen (und, wenn es geht, im Werkzeug
 
 ## 4. Entscheiden und Automatik
 
-- [ ] Fragen und Entscheidungen stehen im peBs Assistenten, in der Karte nur der Sprung genau zum Eintrag – und zurück.
+- [ ] Fragen und Entscheidungen stehen im peBs Assistenten, in der Karte nur der Sprung genau zum Eintrag – und zurück: gleicher
+      Reiter, gleiche Stelle, ist der Eintrag erledigt, der nächste. Das steht auch in der Hilfe der Karte („Sprung in den Berater –
+      und genau dorthin zurück“).
 - [ ] Jede Frage bringt alles mit, was man zum Beantworten braucht: Dokumente, Buchungen, Werte.
 - [ ] Sicheres selbst erledigen und nur melden, bei Unsicherheit fragen; alles lässt sich rückgängig machen oder umhängen.
 - [ ] Vor dem Anlegen auf Doppeltes prüfen; sicher Doppeltes löschen und melden, sonst fragen und beide zeigen.
