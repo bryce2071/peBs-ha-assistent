@@ -25,6 +25,9 @@ Gearbeitet wird wie ein Programm mit Haken, nicht aus dem Kopf:
 - [ ] Neue Aufträge und neue Dinge zum Prüfen sofort als neuen Punkt anhängen.
 - [ ] Haken erst, wenn der Punkt wirklich erledigt ist; nach einem Umweg zurück zum offenen Punkt.
 - [ ] In den anderen Chats nachsehen, ob etwas davon wichtig ist (Neustart-Zentrale, `aktion: stand`), und es ihm sagen.
+- [ ] Bevor ein offener Punkt von Claude angefangen wird: nachsehen, ob ihn schon ein anderer Chat macht oder erledigt hat (Repo,
+      Neustart-Zentrale), und ihn im Gedächtnis mit Uhrzeit und Chat als „in Arbeit“ kennzeichnen. Anlass: Am 2.1.2027 haben zwei
+      Chats gleichzeitig denselben Punkt bearbeitet.
 - [ ] Repo, CLAUDE.md und Hilfetexte nachziehen und auf GitHub hochladen.
 - [ ] Jede Anweisung und jede Frage an ihn in die dritte Liste eintragen, Erledigtes dort löschen. Fragt er „Was ist offen?“, kurz
       antworten: bei dir das, bei mir das.
