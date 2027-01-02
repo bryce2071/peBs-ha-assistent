@@ -25,6 +25,12 @@ EIGENE_FASSUNG = {("hausanalyse-karte.js", "PebsWeitergeben"), ("pebs-versicheru
 # die nur Texte des Nutzers zeigt – dort fehlt nichts
 OHNE_ERKLAERUNG = {"peBs-ha-infokachel-card", "peBs-ha-statistik-grenzlinie-card", "peBs-ha-tacho-marken-card", "peBs-ha-kreisdiagramm-card",
                    "peBs-ha-geraeteenergie-card", "peBs-ha-erklaerung-card"}
+# dasselbe für einzelne Karten in www/: Anzeige-Karten (nur Werte und Texte), Repo-Liste (Erklärung steht als eigene Karte darüber),
+# Wasserfilter (Erklärungen stehen als Felder im Dashboard, Karten-Einstellung „erklaerungen“)
+OHNE_ERKLAERUNG_DATEI = {"peBs-anzeige-karten.js", "peBs-repo-liste.js", "pebs-wasserfilter-karte.js"}
+# private Repos (Sicherungen, kein Marketplace): Lizenz und Haftungsausschluss sind nicht nötig
+PRIVAT = {"pebs-ha-wasserfilter", "pebs-ha-intelligente-startseitenhinweise", "pebs-ha-mg-ladeautomatik", "pebs-ha-tab-logos",
+          "pebs-ha-legionellen", "pebs-ha-zugangs-alarm", "pebs-ha-einzelteile-sicherung"}
 
 # Reiterleiste passt auf jedem Gerät ganz hin (am 2.1.2027 im Test-Browser ab 340 px nachgemessen)
 REITER_PASSEN = {"leasing-cockpit-karte.js"}
@@ -82,9 +88,18 @@ def pruefen(repo: str, ueblich: dict[str, str]) -> list[str]:
             if k and ueblich.get(b) and k != ueblich[b] and (name, b) not in EIGENE_FASSUNG:
                 aus.append(f"{name}: {b} ist eine andere Fassung als in den meisten Karten")
 
-    for b, punkt, muster in [] if os.path.basename(os.path.abspath(repo)) in OHNE_ERKLAERUNG else ERKLAERT:
-        if re.search(rf"(?:const|class) {b}\b", alles) and not re.search(muster, sicht):
-            aus.append(f"Erklärung fehlt: „{punkt}“")
+    # Erklärungen: die Karten einer Integration zusammen, jede Karte aus www/ für sich (sonst verdeckt eine die Lücke der anderen)
+    repo_name = os.path.basename(os.path.abspath(repo))
+    gruppen: dict[str, list[str]] = {}
+    for f in [] if repo_name in OHNE_ERKLAERUNG else karten(repo):
+        einzeln = os.path.relpath(f, repo).startswith("www" + os.sep)
+        if os.path.basename(f) not in OHNE_ERKLAERUNG_DATEI:
+            gruppen.setdefault(os.path.basename(f) if einzeln else "", []).append(lesen(f))
+    for wo, texte in gruppen.items():
+        ganz = "\n".join(texte)
+        for b, punkt, muster in ERKLAERT:
+            if re.search(rf"(?:const|class) {b}\b", ganz) and not re.search(muster, ohne_kommentare(ganz)):
+                aus.append(f"{wo + ': ' if wo else ''}Erklärung fehlt: „{punkt}“")
 
     # wer in den peBs Assistenten springt, erklärt auch den Weg zurück (Regel vom 2.1.2027)
     if re.search(r"(pebsAssistent|\bpa)\??\.oeffnen\b", sicht) and "pebsAssistent" in sicht and "genau dorthin zurück" not in sicht:
@@ -131,6 +146,8 @@ def pruefen(repo: str, ueblich: dict[str, str]) -> list[str]:
             aus.append("CLAUDE.md nennt die Neustart-Zentrale nicht")
         if "pruefliste.md" not in notiz:
             aus.append("CLAUDE.md verweist nicht auf die Prüfliste")
+    if repo_name.lower() in PRIVAT:
+        return aus
     if "Haftungsausschluss" not in (lesen(os.path.join(repo, "README.md")) if os.path.exists(os.path.join(repo, "README.md")) else ""):
         aus.append("README ohne Haftungsausschluss")
     if not os.path.exists(os.path.join(repo, "LICENSE")):
