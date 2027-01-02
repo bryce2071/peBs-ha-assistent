@@ -51,6 +51,7 @@ Kommt eine Regel dazu, hier eine Zeile ergänzen (und, wenn es geht, im Werkzeug
 - [ ] Was an einer Stelle erledigt ist, ist überall erledigt (`docs/verbund.md`).
 - [ ] Bereiche mit Zahlen oder Listen sagen, woher sie kommen und was zu tun ist („Für dich: …“).
 - [ ] Ein gefundener Fehler wird gleich in allen Integrationen behoben, nicht nur an der einen Stelle.
+- [ ] „Überall“ heißt auch: die Karten in `www/` ohne eigenes Repo, die Textkarten und das Dashboard der Ladeautomatik.
 
 ## 5. Technik und Veröffentlichung
 
