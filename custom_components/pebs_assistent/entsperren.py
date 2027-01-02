@@ -38,7 +38,7 @@ from . import dateien, logik, pdf_schutz
 from .const import (
     DOMAIN,
     ENTSPERREN_VERSUCHE,
-    MAX_DRIVE_BYTES,
+    MAX_ROH_BYTES,
     MAX_PASSWOERTER,
     ORDNER,
     PAPERLESS_VON,
@@ -295,7 +295,7 @@ class Entsperren:
                 raise QuellenFehler("Die Fassung ohne Passwort ist hier nicht mehr vorhanden.")
             async with self.k._sem:  # noqa: SLF001 – nicht gleichzeitig einsortieren
                 pfad = str(dok.get("drive_pfad") or "")
-                jetzt_da = _sha(await wd.laden(pfad, MAX_DRIVE_BYTES))
+                jetzt_da = _sha(await wd.laden(pfad, MAX_ROH_BYTES))
                 if jetzt_da == _sha(inhalt):
                     s["drive"] = "ersetzt"
                 elif jetzt_da != s.get("sha256_vorher"):

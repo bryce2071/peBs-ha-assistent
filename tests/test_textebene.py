@@ -290,3 +290,34 @@ async def test_aus_und_alte_dokumente(hass, paperless, webdav):
     # Schalter über den Dienst der Karte
     assert kern._einstellungen({"textebene": True})["geaendert"]  # noqa: SLF001
     assert kern.entry.options["textebene"] is True
+
+
+@pytest.mark.asyncio
+async def test_pruefsumme_sha256_und_md5_und_nachholen(hass, paperless, webdav):
+    """Paperless 3 nennt SHA-256, ältere MD5 – beides passt. Was bis 1.128 daran scheiterte, kommt noch einmal dran."""
+    import hashlib
+
+    kern = await einrichten(hass, paperless, webdav)
+    paperless.archiv = mit_text(2)
+    original = scan(2)
+
+    async def md5(dok_id):
+        return {"original_checksum": hashlib.md5(original).hexdigest(), "has_archive_version": True}  # noqa: S324
+
+    echt, paperless.metadaten = paperless.metadaten, md5
+    erg = await kern.async_hochladen(original, "Alt.pdf")
+    await fertig(kern)
+    dok = dok_von(kern, erg["id"])
+    assert dok["textebene"]["status"] == "ersetzt"
+    paperless.metadaten = echt
+
+    webdav.dateien[dok["drive_pfad"]] = original
+    dok["textebene"] = {"status": "unveraendert", "hinweis": "In Paperless liegt nicht genau diese Datei – nichts ersetzt."}
+    kern._textebene_nachholen()  # noqa: SLF001
+    assert dok["textebene"] == {"status": "offen"}
+    await kern._takt()  # noqa: SLF001
+    await fertig(kern)
+    assert dok["textebene"]["status"] == "ersetzt" and webdav.dateien[dok["drive_pfad"]] == paperless.archiv
+    dok["textebene"] = {"status": "unveraendert", "vergleich": 2, "hinweis": "In Paperless liegt nicht genau diese Datei"}
+    kern._textebene_nachholen()  # noqa: SLF001
+    assert dok["textebene"]["status"] == "unveraendert"

@@ -70,7 +70,7 @@ from .const import (
     DUPLIKATE_V,
     EIGENE_HALTEN_S,
     LEER_WARTEN_S,
-    MAX_DRIVE_BYTES,
+    MAX_ROH_BYTES,
     MAX_DRIVE_VERSUCHE_IMPORT,
     MAX_STAPEL_TEILE,
     MAX_UMZUG,
@@ -401,6 +401,7 @@ class Posteingang:
         for name in [n for n in kand if n not in namen]:
             kand.pop(name, None)
             geaendert = True
+        geaendert = self._liegen_pflegen(bekannt) or geaendert
 
         neu = False
         for e in liste:
@@ -444,9 +445,33 @@ class Posteingang:
     def _liste(self, art: str, eintrag: dict[str, Any]) -> None:
         self.st[art] = ([*(self.st.get(art) or []), eintrag])[-MAX_LISTE:]
 
+    def _liegen_pflegen(self, bekannt: dict[str, str]) -> bool:
+        """Ab 1.129.0: Was übersprungen wurde und noch im Ordner liegt, steht in ``liegen`` ({Name: grund, zeit,
+        gesehen}) – die Karte zeigt es oben unter „Zu tun“. Vorher stand es nur klein in den Einstellungen, und zwei
+        Scans über 50 MB blieben unbemerkt liegen. Was nur wegen der alten 50-MB-Grenze liegen blieb, gilt als neu."""
+        st = self.st
+        if (liegen := st.get("liegen")) is None:
+            liegen = st["liegen"] = {u["name"]: {"grund": u.get("grund") or "", "zeit": u.get("zeit") or ""}
+                                     for u in st.get("uebersprungen") or [] if u.get("name")}
+        vorher = len(liegen)
+        for name in [n for n in liegen if n not in bekannt]:
+            liegen.pop(name)
+        for name in [n for n, x in liegen.items() if str(x.get("grund") or "").endswith("größer als 50 MB")]:
+            liegen.pop(name)
+            bekannt.pop(name, None)
+        return len(liegen) != vorher
+
+    def liegen(self) -> list[dict[str, str]]:
+        """Liegen gebliebene Dateien für die Karte (ohne die, die er schon gesehen hat)."""
+        bekannt, basis = self.st.get("bekannt") or {}, self.k.import_ordner.rstrip("/")
+        return [{"name": n, "grund": x.get("grund") or "", "zeit": x.get("zeit") or ""}
+                for n, x in sorted((self.st.get("liegen") or {}).items())
+                if n in bekannt and not x.get("gesehen") and not self._gehoert_dokument(f"{basis}/{n}")]
+
     def _ueberspringen(self, name: str, grund: str) -> None:
         self.st.setdefault("kandidaten", {}).pop(name, None)
         self.st.setdefault("bekannt", {})[name] = _iso()
+        self.st.setdefault("liegen", {})[name] = {"grund": txt(grund, 200), "zeit": _iso()}
         self._liste("uebersprungen", {"name": name, "grund": txt(grund, 200), "zeit": _iso()})
         _LOGGER.info("peBs Assistent: „%s“ im Import-Ordner übersprungen: %s", name, grund)
 
@@ -491,6 +516,7 @@ class Posteingang:
         for d in self.k.daten["dokumente"].values():
             if d.get("sha256") == sha or ((d.get("schritte") or {}).get("paperless") or {}).get("sha256") == sha or \
                     (d.get("textebene") or {}).get("sha256") == sha or \
+                    (d.get("verkleinert") or {}).get("sha256_vorher") == sha or \
                     (d.get("pdf_schutz") or {}).get("sha256_vorher") == sha:  # 1.49: mit Text, 1.55: mit Passwort
                 treffer.append(d)
         return treffer
@@ -546,10 +572,10 @@ class Posteingang:
                 continue
             grund = "Inhalt noch nicht importiert"
             try:
-                if int(e.get("groesse") or 0) > MAX_DRIVE_BYTES:
-                    grund = f"größer als {MAX_DRIVE_BYTES // (1024 * 1024)} MB – nicht geprüft"
+                if int(e.get("groesse") or 0) > MAX_ROH_BYTES:
+                    grund = f"größer als {MAX_ROH_BYTES // (1024 * 1024)} MB – nicht geprüft"
                 else:
-                    inhalt = await wd.laden(pfad, MAX_DRIVE_BYTES)
+                    inhalt = await wd.laden(pfad, MAX_ROH_BYTES)
                     gleiche = self._gleiche(inhalt) if inhalt else []
                     if gleiche and await self._duplikat_weg(wd, name, pfad, gleiche):
                         verschoben += 1
@@ -569,10 +595,18 @@ class Posteingang:
                      verschoben, DUPLIKATE, len(rest))
 
     @callback
-    def doch_importieren(self, namen: Any) -> dict[str, Any]:
+    def doch_importieren(self, namen: Any, gesehen: bool = False) -> dict[str, Any]:
         """Dateien, die im Import-Ordner liegen geblieben sind (galten beim ersten Ansehen als bekannt), doch importieren:
-        Sie gelten wieder als neu und kommen nach der üblichen Ruhezeit dran."""
+        Sie gelten wieder als neu und kommen nach der üblichen Ruhezeit dran. ``gesehen``: nur nicht mehr anzeigen –
+        die Dateien bleiben liegen."""
         liste = [namen] if isinstance(namen, str) else list(namen or [])
+        if gesehen:
+            da = [n for n in (txt(x, 300) for x in liste[:100]) if n in (self.st.get("liegen") or {})]
+            for n in da:
+                self.st["liegen"][n]["gesehen"] = True
+            if da:
+                self.k._speichern()
+            return {"ok": bool(da), "namen": da, "fehler": []}
         bekannt = self.st.setdefault("bekannt", {})
         basis = self.k.import_ordner.rstrip("/")
         genommen: list[str] = []
@@ -585,6 +619,7 @@ class Posteingang:
             else:
                 bekannt.pop(n)
                 self._eigene.pop(n, None)
+                (self.st.get("liegen") or {}).pop(n, None)
                 genommen.append(n)
         if genommen:
             self.k._speichern()
@@ -603,9 +638,9 @@ class Posteingang:
     async def _datei(self, wd: WebDav, name: str, pfad: str, k: dict[str, Any]) -> dict[str, Any]:
         if logik.endung(name) not in ERLAUBTE_ENDUNGEN:
             return {"uebersprungen": f"Dateityp „{logik.endung(name) or 'ohne Endung'}“ wird nicht unterstützt"}
-        if int(k.get("groesse") or 0) > MAX_DRIVE_BYTES:
-            return {"uebersprungen": f"größer als {MAX_DRIVE_BYTES // (1024 * 1024)} MB"}
-        inhalt = await wd.laden(pfad, MAX_DRIVE_BYTES)
+        if int(k.get("groesse") or 0) > MAX_ROH_BYTES:
+            return {"uebersprungen": f"größer als {MAX_ROH_BYTES // (1024 * 1024)} MB"}
+        inhalt = await wd.laden(pfad, MAX_ROH_BYTES)
         if not inhalt:
             return {"uebersprungen": "die Datei ist leer"}
         if gleiche := self._gleiche(inhalt):
@@ -636,10 +671,10 @@ class Posteingang:
             return {"uebersprungen": "keine Fotos, PDFs oder Office-Dateien im Unterordner"}
         if len(seiten) > MAX_STAPEL_TEILE:
             return {"uebersprungen": f"mehr als {MAX_STAPEL_TEILE} Seiten"}
-        if sum(int(x["groesse"] or 0) for x in seiten + andere) > MAX_DRIVE_BYTES:
-            return {"uebersprungen": f"zusammen größer als {MAX_DRIVE_BYTES // (1024 * 1024)} MB"}
-        geladen_seiten = [(x["name"], await wd.laden(x["pfad"], MAX_DRIVE_BYTES)) for x in seiten]
-        geladen_andere = [(x["name"], await wd.laden(x["pfad"], MAX_DRIVE_BYTES)) for x in andere]
+        if sum(int(x["groesse"] or 0) for x in seiten + andere) > MAX_ROH_BYTES:
+            return {"uebersprungen": f"zusammen größer als {MAX_ROH_BYTES // (1024 * 1024)} MB"}
+        geladen_seiten = [(x["name"], await wd.laden(x["pfad"], MAX_ROH_BYTES)) for x in seiten]
+        geladen_andere = [(x["name"], await wd.laden(x["pfad"], MAX_ROH_BYTES)) for x in andere]
         pdf = b""
         if geladen_seiten:
             try:
@@ -685,6 +720,7 @@ class Posteingang:
             "import_um": _iso(letzte + timedelta(seconds=RUHE_S)) if kand and letzte else "",
             "importiert": list(reversed(st.get("importiert") or []))[:5],
             "uebersprungen": list(reversed(st.get("uebersprungen") or []))[:5],
+            "liegen": self.liegen(),
             "duplikate": self._duplikate_status(),
             "umzug": {k: v for k, v in (self.imp.get("umzug") or {}).items() if k != "wege"} or None,
             "umzug_wartet": self.umzug_wartet(),

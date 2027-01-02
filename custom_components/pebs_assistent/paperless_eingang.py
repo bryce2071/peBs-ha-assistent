@@ -9,7 +9,7 @@ Upload nach Paperless, Mail-Regel von Paperless, Hochladen in Paperless selbst �
   trägt die Auswertung wie bei eigenen Uploads Titel, Absender, Typ, Datum, Tags (mit dem Import-Tag, „Zu erledigen“,
   „Bezahlt“) und eine Notiz in Paperless ein.
 - Übersprungen werden Dokumente, die schon in der Liste stehen (gleiche Paperless-Kennung oder gleicher Inhalt),
-  Dateitypen, die der Assistent nicht kennt, und Dateien über 50 MB. Mehr als 20 an einem Tag (z. B. beim
+  Dateitypen, die der Assistent nicht kennt, und Dateien über 150 MB. Mehr als 20 an einem Tag (z. B. beim
   Nachimportieren eines Archivs) übernimmt er nicht von selbst – „Doch übernehmen“ in der Karte holt sie einzeln
   (Dienst ``paperless_uebernehmen``).
 """
@@ -29,7 +29,7 @@ from .const import (
     ALTBESTAND_VON,
     CONF_IMPORT_TAG,
     CONF_PAPERLESS_EINGANG,
-    MAX_DRIVE_BYTES,
+    MAX_ROH_BYTES,
     PAPERLESS_EINGANG_ERSTE_TAGE,
     PAPERLESS_EINGANG_FENSTER_TAGE,
     PAPERLESS_EINGANG_JE_BLICK,
@@ -179,6 +179,7 @@ class PaperlessEingang:
         for d in self.k.daten["dokumente"].values():
             if d.get("sha256") == sha or ((d.get("schritte") or {}).get("paperless") or {}).get("sha256") == sha or \
                     (d.get("textebene") or {}).get("sha256") == sha or \
+                    (d.get("verkleinert") or {}).get("sha256_vorher") == sha or \
                     (d.get("pdf_schutz") or {}).get("sha256_vorher") == sha:  # 1.49: mit Text, 1.55: mit Passwort
                 return d
         return None
@@ -212,8 +213,8 @@ class PaperlessEingang:
                 return {"ok": False, "fehler": str(err)[:200]}
             if not inhalt:
                 return self._ueberspringen(x, "die Datei ist leer", art="leer", merken=merken)
-            if len(inhalt) > MAX_DRIVE_BYTES:
-                return self._ueberspringen(x, f"größer als {MAX_DRIVE_BYTES // (1024 * 1024)} MB", art="gross",
+            if len(inhalt) > MAX_ROH_BYTES:
+                return self._ueberspringen(x, f"größer als {MAX_ROH_BYTES // (1024 * 1024)} MB", art="gross",
                                            merken=merken)
             if (gleich := self._gleicher_inhalt(inhalt)) is not None:
                 vorhanden = int(gleich.get("paperless_id") or 0)

@@ -1,4 +1,9 @@
-"""Dateien verkleinern, die Paperless als Bild zu groß sind (ab 1.93.0) – ohne Home Assistant, blockierend.
+"""Zu große Dateien verkleinern – ohne Home Assistant, blockierend.
+
+Ab 1.129.0 nach der Dateigröße (``auf_groesse``): Die Bilder der Seiten werden auf 300, sonst 200, sonst 150 dpi
+heruntergerechnet, bis die Datei klein genug ist. Text, Seitenzahl und Seitenmaß bleiben.
+
+Ab 1.93.0 nach Megapixeln (``verkleinern``), wenn Paperless eine Seite als Bild zu groß ist:
 
 Paperless macht aus jeder Seite ein Bild. Hat es mehr als 178.956.970 Pixel, bricht Pillow dort ab
 („DecompressionBombError: Image size (… pixels) exceeds limit of … pixels“). Das passiert auch bei kleinen Dateien –
@@ -20,6 +25,9 @@ GRENZE = 178_956_970  # so viele Pixel erlaubt Pillow höchstens
 RESERVE = 0.9  # nicht genau an die Grenze gehen: Paperless rundet und rechnet je nach Schritt etwas anders
 DPI = 400  # damit rechnet Paperless Seiten in Bilder um (3264 × 2448 Punkt → 246,6 Mio. Pixel)
 MAX_PIXEL = 600_000_000  # größere Bilder nicht anfassen – sie würden Home Assistant den Speicher nehmen
+STUFEN = ((300, 85), (200, 80), (150, 72))  # dpi und JPEG-Güte, der Reihe nach, bis die Datei klein genug ist
+SEITE_ZOLL = 16.5  # längste Seite von A3: Scan-Apps legen Seiten manchmal meterlang an – dann gilt dieses Maß
+FOTO_STUFEN = ((6000, 88), (4500, 85), (3500, 80))  # längste Seite in Pixeln und JPEG-Güte für einzelne Fotos
 
 _MELDUNG = re.compile(r"image size \((\d+) pixels\) exceeds limit of (\d+) pixels", re.IGNORECASE)
 
@@ -152,3 +160,101 @@ def verkleinern(daten: bytes, pixel: int = 0, erlaubt: int = GRENZE) -> tuple[by
         raise ZuGrossFehler(f"{type(err).__name__}: {err}"[:200]) from err
     finally:
         Image.MAX_IMAGE_PIXELS = schutz
+
+
+# ---------------------------------------------------------------- nach der Dateigröße (ab 1.129.0)
+
+
+def _roh_laenge(res: Any) -> int:
+    """Größe des Bilds, wie es in der Datei steht."""
+    return len(getattr(res, "_data", b"") or b"")
+
+
+def _pdf_stufe(daten: bytes, dpi: int, guete: int) -> bytes:
+    """Alle Bilder eines PDFs auf höchstens ``dpi`` herunterrechnen und als JPEG ablegen – nur, wo es etwas bringt."""
+    from PIL import Image  # noqa: PLC0415
+    from pypdf import PdfReader, PdfWriter  # noqa: PLC0415
+
+    leser = PdfReader(io.BytesIO(daten))
+    if leser.is_encrypted:
+        raise ZuGrossFehler("Das PDF ist mit einem Passwort geschützt.")
+    schreiber = PdfWriter(clone_from=leser)
+    gesehen: set[int] = set()
+    for seite in schreiber.pages:
+        einheit = float(seite.get("/UserUnit", 1.0) or 1.0)
+        zoll = max(float(seite.mediabox.width), float(seite.mediabox.height)) * einheit / 72
+        lang = max(1, int(min(zoll, SEITE_ZOLL) * dpi))
+        for name in list(seite.images.keys()):
+            b = seite.images[name]
+            ref = getattr(b, "indirect_reference", None)
+            if b.image is None or ref is None or ref.idnum in gesehen:
+                continue
+            gesehen.add(ref.idnum)
+            res = ref.get_object()
+            # Masken (z. B. Schrift über dem Hintergrund) und reine Schwarzweiß-Bilder bleiben, wie sie sind
+            if res.get("/SMask") is not None or res.get("/Mask") is not None or res.get("/ImageMask"):
+                continue
+            bild = b.image
+            if bild.mode == "P":
+                bild = bild.convert("RGB")
+            if bild.mode not in ("RGB", "L") or bild.width * bild.height > MAX_PIXEL:
+                continue
+            f = min(1.0, lang / max(bild.width, bild.height))
+            if f < 1.0:
+                bild = bild.resize((max(1, int(bild.width * f)), max(1, int(bild.height * f))),
+                                   Image.Resampling.LANCZOS, reducing_gap=2.0)
+            probe = io.BytesIO()
+            bild.save(probe, "JPEG", quality=guete)
+            if probe.tell() < _roh_laenge(res) * 0.9:
+                b.replace(bild, quality=guete)
+    aus = io.BytesIO()
+    schreiber.write(aus)
+    return aus.getvalue()
+
+
+def _foto_stufe(daten: bytes, lang: int, guete: int) -> bytes:
+    from PIL import Image  # noqa: PLC0415
+
+    with Image.open(io.BytesIO(daten)) as bild:
+        if getattr(bild, "n_frames", 1) > 1:
+            raise ZuGrossFehler("Das Bild hat mehrere Seiten.")
+        if bild.width * bild.height > MAX_PIXEL:
+            raise ZuGrossFehler(f"Das Bild hat {megapixel(bild.width * bild.height)} Megapixel – zu viel zum Verkleinern.")
+        art, exif = bild.format or "JPEG", bild.info.get("exif")
+        f = min(1.0, lang / max(bild.width, bild.height))
+        klein = bild if f >= 1.0 else bild.resize((max(1, int(bild.width * f)), max(1, int(bild.height * f))),
+                                                  Image.Resampling.LANCZOS, reducing_gap=2.0)
+        zusatz: dict[str, Any] = {"exif": exif} if exif else {}
+        if art == "JPEG":
+            zusatz["quality"] = guete
+        aus = io.BytesIO()
+        klein.save(aus, art, **zusatz)
+        return aus.getvalue()
+
+
+def auf_groesse(daten: bytes, hoechstens: int) -> tuple[bytes, str]:
+    """Datei so weit verkleinern, dass sie höchstens ``hoechstens`` Bytes hat: (neue Datei, wie – z. B. „300 dpi“).
+    Jede Stufe geht vom Original aus. Reicht auch die letzte nicht, kommt das kleinste Ergebnis zurück, wenn es
+    wenigstens ein Zehntel spart; sonst ZuGrossFehler."""
+    from PIL import Image  # noqa: PLC0415
+
+    pdf = b"%PDF-" in daten[:1024]
+    beste: tuple[bytes, str] | None = None
+    schutz, Image.MAX_IMAGE_PIXELS = Image.MAX_IMAGE_PIXELS, MAX_PIXEL
+    try:
+        for wert, guete in STUFEN if pdf else FOTO_STUFEN:
+            klein = _pdf_stufe(daten, wert, guete) if pdf else _foto_stufe(daten, wert, guete)
+            wie = f"{wert} dpi" if pdf else f"längste Seite {wert} Pixel"
+            if beste is None or len(klein) < len(beste[0]):
+                beste = (klein, wie)
+            if len(klein) <= hoechstens:
+                break
+    except ZuGrossFehler:
+        raise
+    except Exception as err:  # noqa: BLE001 – pypdf und Pillow werfen je nach Datei Verschiedenes
+        raise ZuGrossFehler(f"{type(err).__name__}: {err}"[:200]) from err
+    finally:
+        Image.MAX_IMAGE_PIXELS = schutz
+    if beste is None or len(beste[0]) > len(daten) * 0.9:
+        raise ZuGrossFehler("Darin steckt kein Bild, das sich verkleinern lässt.")
+    return beste

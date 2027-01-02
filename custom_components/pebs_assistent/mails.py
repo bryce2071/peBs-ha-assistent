@@ -72,7 +72,7 @@ from .const import (
     MAIL_VOR_PLAN_S,
     MAIL_WERBUNG_TAGE,
     MAIL_ZIELE,
-    MAX_DATEI_BYTES,
+    MAX_ROH_BYTES,
     MAX_SOFORT_JE_MAIL,
     ORDNER,
     SIGNAL_NEU,
@@ -792,8 +792,8 @@ class Mailkorb:
                 if logik.endung(name) not in logik.ERLAUBTE_ENDUNGEN:
                     fehler.append(f"„{name}“: Dateityp lässt sich nicht als Dokument ablegen.")
                     continue
-                if len(inhalt) > MAX_DATEI_BYTES:
-                    fehler.append(f"„{name}“ ist größer als 15 MB.")
+                if len(inhalt) > MAX_ROH_BYTES:  # ab 1.129.0: darunter wird verkleinert statt abgelehnt
+                    fehler.append(f"„{name}“ ist größer als {MAX_ROH_BYTES // (1024 * 1024)} MB.")
                     continue
                 erg = await self.k.async_hochladen(inhalt, name, von=f"E-Mail: {absender}"[:60], quelle="mail",
                                                    ziel=ziel)

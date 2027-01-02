@@ -6,7 +6,7 @@ from typing import Any
 
 DOMAIN = "pebs_assistent"
 NAME = "peBs Assistent"
-VERSION = "1.128.1"
+VERSION = "1.129.0"
 REPO = "https://github.com/bryce2071/peBs-ha-assistent"
 
 # Karte (wird von der Integration ausgeliefert und auf allen Dashboards geladen)
@@ -52,7 +52,8 @@ SOFORT_DATEI = "sofort.json"  # API-Token und Adresse der geplanten Aufgabe, Rec
 PASSWORT_DATEI = "pdf_passwoerter.json"  # ab 1.57.0: Passwörter für PDFs mit Passwort, Rechte 600
 MAX_PASSWOERTER = 20  # so viele Passwörter lassen sich hinterlegen
 ENTSPERREN_VERSUCHE = 3  # so oft wird versucht, die alte Fassung mit Passwort wegzuräumen
-MAX_DATEI_BYTES = 15 * 1024 * 1024  # Home Assistant nimmt höchstens 16 MB je Anfrage an
+MAX_DATEI_BYTES = 15 * 1024 * 1024  # eine Seite zum Drucken bzw. kleine Uploads
+MAX_ROH_BYTES = 150 * 1024 * 1024  # so groß darf eine Datei ankommen (ab 1.129.0) – darüber reicht der Speicher nicht
 MAX_STAPEL_TEILE = 40  # Seiten, die zu einem Dokument zusammengefügt werden
 STAPEL_WARTEN_S = 30 * 60  # unvollständige Stapel nach 30 Minuten verwerfen
 AUFBEWAHREN_TAGE = 400  # erledigte Dokumente danach aus der Liste nehmen (bleiben in Paperless und Drive)
@@ -126,7 +127,7 @@ BEOBACHTEN_S = 60  # so oft wird der Import-Ordner angesehen
 RUHE_S = 5 * 60  # importiert wird erst, wenn sich im Ordner so lange nichts geändert hat (Zeit zum Nachlegen)
 LEER_WARTEN_S = 3600  # leere Dateien (noch nicht fertig übertragen) so lange abwarten, dann überspringen
 EIGENE_HALTEN_S = 15 * 60  # eigene Kopien gelten so lange als bekannt, auch wenn sie noch nicht zu sehen sind
-MAX_DRIVE_BYTES = 50 * 1024 * 1024  # größere Dateien im Import-Ordner werden übersprungen
+MAX_DRIVE_BYTES = 50 * 1024 * 1024  # größere werden vor dem Import verkleinert (ab 1.129.0, vorher übersprungen)
 MAX_DRIVE_VERSUCHE_IMPORT = 3  # so oft wird eine Datei aus dem Ordner versucht, dann übersprungen
 ORIGINALE = "_Originale"  # Unterordner im Import-Ordner für die Fotos eines zusammengefügten Unterordners
 VERKLEINERN_VERSUCHE = 2  # Datei, die Paperless als Bild zu groß ist: so oft kleiner machen und neu senden

@@ -72,7 +72,7 @@
  * - Ab 1.58.2: „… zuklappen“ zusätzlich am Ende jedes offenen Bereichs (_fussKnopf) – Zu entscheiden, Erledigt,
  *   Beantwortete Rückfragen, zugeklappte Gruppen in Zahlungen, Eingelöst bei den Rezepten.
  */
-const VERSION = "1.128.1";
+const VERSION = "1.129.0";
 const ABLESEN_ZAEHLER = { strom: ["Strom (Bezug, 1.8.0)", "kWh"], einspeisung: ["Einspeisung (2.8.0)", "kWh"], wasser: ["Wasser", "m³"], gas: ["Gas", "m³"] };
 /* Merkmal für die gemeinsame Ansicht (Ansehen, Zoomen, Drucken) an einem Link, Knopf oder Bild */
 const ansehenMerkmal = (o) => ` data-pebs-ansehen="${esc(JSON.stringify(o))}"`;
@@ -340,7 +340,7 @@ const zahlLesen = (t, ganz = false) => {
   const x = Number(s);
   return Number.isFinite(x) ? x : NaN;
 };
-const MAX_BYTES = 15 * 1024 * 1024;
+const MAX_BYTES = 150 * 1024 * 1024; // wie const.MAX_ROH_BYTES – ab 50 MB verkleinert der Assistent
 const GLEITEN_STOPP = ["wheel", "touchstart", "pointerdown", "keydown"]; // beenden das sanfte Gleiten nach oben
 // „Zu tun“ (ab 1.43.0): Ansicht nach Frist oder neueste zuerst (Standard je Benutzer) und Markierung „neu“ – was seit
 // dem letzten Blick auf die Liste dazukam (je Benutzer, auf allen Geräten; Eingang = Feld erstellt der Aufgabe)
@@ -4974,7 +4974,7 @@ class PebsAssistentKarte extends HTMLElement {
     const rf = this._rueckfragen();
     // Ab 1.58.1: oben, was zu keinem Bereich gehört (Übersicht zum Hinspringen, Hinweise) – stand ein Hinweis zwischen
     // „Zu entscheiden“ und „Rückfragen an Claude“, sah er aus wie das Ende von „Kosten zuordnen“.
-    let html = this._entsHtml(null, "oben") + this._dublettenHtml() + this._entMeldungenHtml() + this._zuTunUebersicht(offen);
+    let html = this._entsHtml(null, "oben") + this._dublettenHtml() + this._entMeldungenHtml() + this._liegenHtml() + this._zuTunUebersicht(offen);
     if (wartend.length) html += `<div class="hinweis"><ha-icon icon="mdi:timer-sand"></ha-icon>${wartend.length} ${wartend.length === 1 ? "Dokument wird" : "Dokumente werden"} noch ausgewertet – ${this._sofortSatz()}</div>`;
     const zuBestaetigen = this._eintraege().filter((d) => d.rechnung?.stand === "vorschlag");
     if (zuBestaetigen.length) html += `<div class="hinweis zahlung"><ha-icon icon="mdi:bank-transfer"></ha-icon><div>${zuBestaetigen.length === 1 ? "Für eine Rechnung wurde eine mögliche Zahlung gefunden" : `Für ${zuBestaetigen.length} Rechnungen wurden mögliche Zahlungen gefunden`} – bitte bestätigen: ${zuBestaetigen.slice(0, 5).map((d) => `<button class="link" data-aktion="zeige" data-dok="${esc(d.id)}">${esc(this._titelVon(d))}</button>`).join(" · ")}${zuBestaetigen.length > 5 ? ` · <button class="link" data-aktion="tab" data-wert="zahlungen">alle ${zuBestaetigen.length}</button>` : ""}</div></div>`;
@@ -5240,6 +5240,17 @@ class PebsAssistentKarte extends HTMLElement {
     return auf
       ? `<button class="link dub-mehr" data-aktion="${aktion}" data-wert="0" aria-expanded="true"><ha-icon icon="mdi:chevron-double-up"></ha-icon>Nur die ersten ${DUB_ZEIGEN} zeigen</button>`
       : `<button class="knopf klein flach dub-mehr" data-aktion="${aktion}" data-wert="1" aria-expanded="false"><ha-icon icon="mdi:chevron-double-down"></ha-icon>Alle ${anzahl} anzeigen – noch ${anzahl - DUB_ZEIGEN} weitere</button>`;
+  }
+
+  /* Ab 1.129.0: Dateien, die im Import-Ordner liegen geblieben sind, mit Grund und Knöpfen – vorher stand das nur klein
+     in den Einstellungen. Zählt nicht in den orangen Zahlen mit. */
+  _liegenHtml() {
+    const liste = this._beob()?.liegen || [];
+    if (!liste.length) return "";
+    const n = liste.length;
+    return `<div class="hinweis-box" data-anker="liegen"><ha-icon icon="mdi:folder-alert-outline"></ha-icon><div><b>${n === 1 ? "Eine Datei liegt" : `${n} Dateien liegen`} noch in „${esc(ordnerName(this._d.einstellungen?.import_ordner))}“ und ${n === 1 ? "wurde" : "wurden"} nicht importiert:</b>
+      ${liste.map((x) => `<div class="liegen-zeile">${esc(x.name)} – ${esc(x.grund)}${x.zeit ? ` <span class="klein">(${esc(zeit(x.zeit))})</span>` : ""}
+        <div class="knoepfe"><button class="knopf klein" data-aktion="doch-importieren" data-name="${esc(x.name)}"><ha-icon icon="mdi:import"></ha-icon>Noch einmal versuchen</button><button class="knopf klein flach" data-aktion="liegen-gesehen" data-name="${esc(x.name)}"><ha-icon icon="mdi:check"></ha-icon>Gesehen – liegen lassen</button></div></div>`).join("")}</div></div>`;
   }
 
   _dublettenHtml() {
@@ -6528,6 +6539,12 @@ class PebsAssistentKarte extends HTMLElement {
   /* Ab 1.93.0: Datei war Paperless als Bild zu groß und wurde verkleinert. */
   _verkleinertZeile(d) {
     const v = d.verkleinert || {};
+    const mb = (n) => `${(n / 1048576).toFixed(n < 10485760 ? 1 : 0).replace(".", ",")} MB`;
+    if (v.wie && !v.pixel) {
+      const wo = v.status === "ersetzt" ? " In Drive liegt jetzt die kleinere Fassung." : v.status === "geaendert" ? " In Drive wurde die Datei inzwischen geändert – dort bleibt sie, wie sie ist." : "";
+      return `<div class="klein">Große Datei vor dem Import verkleinert: ${mb(v.groesse_vorher)} → ${mb(v.groesse)} (Bilder auf ${esc(v.wie)}).${wo}</div>`;
+    }
+    if (v.art === "datei" && v.status === "fehler") return `<div class="klein">Große Datei (${mb(v.groesse_vorher)}) – ließ sich nicht verkleinern und wurde so übernommen: ${esc(v.hinweis || "")}</div>`;
     if (!v.pixel) return "";
     const mp = Math.round(v.pixel / 1e6), max = Math.round((v.erlaubt || 178956970) / 1e6);
     const wie = v.art === "bild" ? "das Bild wurde heruntergerechnet" : "nur das Seitenmaß ist jetzt kleiner, das Bild behält seine volle Schärfe";
@@ -8996,6 +9013,8 @@ class PebsAssistentKarte extends HTMLElement {
       `<b>Einsortieren</b>: „Aus“ lässt alles im Import-Ordner, deine übrigen Ordner in Drive werden dann gar nicht angesehen. „Vorschlag“ nennt nach der Auswertung einen Ordner, du legst per Knopf ab (im Dokument unter „Ablage &amp; Abschluss“ oder mit „Alle einsortieren“ oben in der Liste). „Automatisch“ legt gleich ab und legt fehlende Ordner an. Auf Wunsch bekommt die Datei dabei einen Namen wie „JJJJ-MM-TT Absender – Inhalt“ – beim Einsortieren von Hand lässt sich der Name je Dokument ändern, auch wenn das hier aus ist.`,
       `<b>Direkt in Drive ablegen</b>: Ist der Schalter an, wird alles, was du in den Import-Ordner legst, ${this._beob()?.ruhe_min || 5} Minuten nach der letzten Änderung importiert. Ein Unterordner wird ein Dokument (Seiten nach Namen sortiert); was beim Einschalten schon dort liegt, bleibt liegen, ebenso Ordner mit „_“ vorne (z. B. „_Originale“, „_Unsortiert“ von peBs Ordnerstruktur).`,
       `<b>Dubletten</b> (neu in 1.87): Dieselbe Datei oder derselbe erkannte Text wie bei einem Dokument in Paperless wird von selbst gelöscht und nur gemeldet – ohne Aufgabe. Gefragt wird nur, wenn es nicht sicher ist. Das gilt auch für Dateien im Import-Ordner, die gleich schon importiert sind (bis 1.86 kamen sie nach „_Duplikate“; was dort liegt, bleibt). Die letzten stehen unter „Dubletten“ in den Einstellungen, mit „Zurückholen“. Bei mehr als ${DUB_ZEIGEN} Meldungen blendet „Alle … anzeigen“ jede einzelne ein; der Sammelknopf bestätigt nur, was du siehst (neu in 1.107).`,
+      `<b>Zu große Dateien</b> (neu in 1.129): Der Assistent nimmt Dateien bis 150 MB an – beim Hochladen hier, im Import-Ordner und als Mail-Anhang (vorher 15 bzw. 50 MB). Ab 50 MB verkleinert er sie vorher selbst: Die Bilder der Seiten werden auf 300 dpi heruntergerechnet, nur wenn das nicht reicht auf 200 oder 150 dpi. Text und Seiten bleiben. Danach ersetzt die kleinere Fassung die große in Drive; am Dokument steht, wie viel es war.`,
+      `<b>Was im Import-Ordner liegen bleibt</b> (neu in 1.129), steht jetzt oben unter „Zu tun“ – mit Grund, „Noch einmal versuchen“ und „Gesehen – liegen lassen“. Es zählt in keiner orangen Zahl mit.`,
       `<b>Datei zu groß für Paperless</b> (neu in 1.93): Paperless macht aus jeder Seite ein Bild und lehnt mehr als 179 Megapixel ab. Der Assistent verkleinert die Datei dann selbst, sendet sie neu und ersetzt danach die große Datei in Drive. Ist nur die Seite riesig (manche Scan-Apps legen sie mehrere Meter groß an), wird nur das Seitenmaß kleiner, das Bild bleibt scharf. Was gemacht wurde, steht am Dokument unter „Ablage &amp; Abschluss“.`,
       `<b>Word und Excel</b> (neu in 1.93): Kann Paperless eine Office-Datei nicht in ein PDF umwandeln, versucht es der Assistent von selbst noch bis zu zweimal – oft startet LibreOffice auf der NAS nur zu langsam.`,
       `<b>Liegen gebliebene Dateien</b> (neu in 1.93): Was beim Einschalten schon im Import-Ordner lag, holt „Doch importieren“ unter „Dateien direkt in Synology Drive ablegen“ nach.`,
@@ -9018,6 +9037,7 @@ class PebsAssistentKarte extends HTMLElement {
     return this._hilfe("dokumente", "So funktioniert's", [
       `Alle hochgeladenen und importierten Dokumente – auch solche, die direkt in Paperless ankamen („von Paperless“) –, neueste zuerst. Die Suche findet Titel, Absender und Inhalt; die Filter zeigen etwa nur neue Antworten, Dokumente mit Aufgaben oder mit Problemen. Abgeschlossene stehen unter dem Filter <b>Abgeschlossen</b> – die Suche findet sie auch dann.`,
       `Der Status zeigt, wo ein Dokument gerade ist: hochgeladen → in Drive → bei Paperless (Texterkennung) → wartet auf die Auswertung → ausgewertet, abgelegt oder weitergegeben.`,
+      `<b>Scans ohne Text</b> (behoben in 1.129): Der Text aus Paperless kam bisher nie in Drive an, weil der Vergleich mit der neuen Paperless-Version nicht passte. Die Scans, bei denen das schiefging, holt der Assistent von selbst nach.`,
       `<b>Textebene</b> (neu in 1.49, unter „Ablage &amp; Abschluss“ beim Ort in Drive): Hat ein PDF Seiten ohne Text, holt der Assistent den Text aus Paperless – sobald Paperless mit der Texterkennung fertig ist, ersetzt er die Datei in Drive durch dessen Fassung mit Textebene. „Text aus Paperless ergänzt“ heißt: Die Datei in Drive ist jetzt durchsuchbar. „Mit Textebene“: Sie hatte schon Text, etwa aus der Texterkennung der Scan-App. „Nicht ergänzt“ nennt den Grund – Paperless hat auf diesen Seiten auch nichts erkannt, die Seitenzahl wich ab, die Datei in Drive wurde inzwischen geändert (dann bleibt sie, wie sie ist) oder Paperless bzw. Drive waren dreimal nicht erreichbar; im letzten Fall versucht es „Erneut versuchen“ noch einmal. Das Original bleibt immer in Paperless; Name und Ort in Drive ändern sich nicht.`,
       `<b>PDF mit Passwort</b> (neu in 1.57): Passt keins der hinterlegten Passwörter (Einstellungen → „PDFs mit Passwort“), steht das Dokument mit „Passwort fehlt“ in der Liste und wartet – Drive und Paperless bekommen noch nichts. „Passwort hinterlegen“ führt zu den Einstellungen, danach geht es von selbst weiter; „Ohne Entsperren weiter“ verarbeitet es mit Passwort wie früher. Ein entsperrtes Dokument nennt bei den Hinweisen, mit welchem Passwort. Ältere PDFs mit Passwort, die schon in Paperless liegen – auch unter „Zu entscheiden“ –, zeigt die Vorschau mit <b>Entsperren und neu einlesen</b>: Die Fassung ohne Passwort kommt als neues Dokument, übernimmt Titel, Absender, Typ und Tags aus Paperless, und die alte kommt überall weg (in Paperless in den Papierkorb).`,
       `Antippen klappt das Dokument auf: Zusammenfassung, was zu tun ist (grün, sobald das Nötige erledigt ist), Eckdaten, <b>Verarbeitet und weitergeleitet an</b> (neu in 1.85: alle Integrationen und Bereiche, in denen es angekommen ist) und der Ort in Drive. „Ansehen“ öffnet die Datei über Home Assistant – auch unterwegs ohne VPN.`,
@@ -9313,7 +9333,7 @@ class PebsAssistentKarte extends HTMLElement {
     for (const datei of dateien) {
       let d = datei;
       if (BILD.test(d.name) && !/\.hei[cf]$/i.test(d.name) && d.size > 8 * 1024 * 1024) d = await this._verkleinern(d);
-      if (d.size > MAX_BYTES) { this._meldung(`„${d.name}“ ist größer als 15 MB.`, true); continue; }
+      if (d.size > MAX_BYTES) { this._meldung(`„${d.name}“ ist größer als 150 MB – so viel passt nicht durch. Bitte in zwei Teilen hochladen.`, true); continue; }
       const eintrag = { datei: d, name: d.name, vorschau: "" };
       if (BILD.test(d.name) && !/\.hei[cf]$/i.test(d.name)) eintrag.vorschau = URL.createObjectURL(d);
       this._stapel.push(eintrag);
@@ -10916,6 +10936,11 @@ class PebsAssistentKarte extends HTMLElement {
     if (a === "doch-importieren") {
       const r = await this._dienst("ordner_importieren", { namen: [el.dataset.name] });
       if (r?.ok) this._meldung(`Wird in etwa ${r.ruhe_min || 5} Minuten importiert.`);
+      this._ladenBald();
+      return;
+    }
+    if (a === "liegen-gesehen") {
+      await this._dienst("ordner_importieren", { namen: [el.dataset.name], gesehen: true });
       this._ladenBald();
       return;
     }
@@ -13071,6 +13096,7 @@ class PebsAssistentKarte extends HTMLElement {
       .herkunft-zeile { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0 2px; }
       .chip.akzent { color: var(--akzent); border-color: color-mix(in srgb, var(--akzent) 60%, transparent); font-weight: 600; }
       .hinweis-box.akzent { border-left-color: var(--akzent); } .hinweis-box.akzent > ha-icon { color: var(--akzent); }
+      .liegen-zeile { padding: 6px 0; overflow-wrap: anywhere; }
       .dub-liste, .dub-frage { min-width: 0; flex: 1; } .dub-mehr { margin: 6px 0; } .dub-angaben { margin: 4px 0; } .ent-paar { margin: 6px 0; font-size: 13.5px; } .dub-seite .ent-dok-seiten { max-height: 60vh; }
       @media (max-width: 760px) { .dub-seite .ent-dok-seiten { max-height: 42vh; } } .dub-zeile { overflow-wrap: anywhere; } .dub-zeile + .dub-zeile { border-top: 1px solid var(--rand); margin-top: 8px; padding-top: 8px; }
       .hinweis-box .knoepfe { margin-top: 6px; } .akzent-text { color: var(--akzent); font-weight: 600; } .orange-text { color: var(--orange); }

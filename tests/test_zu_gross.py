@@ -127,3 +127,118 @@ async def test_zwischenkopie_fehlt_und_doch_importieren(hass, paperless, webdav)
     await dienst(hass, "wiederholen", id=d["id"])
     await fertig(kern)
     assert d["status"] == "wartet" and paperless.gesendet[-1]["daten"] == b"%PDF-1.4 alt"
+
+
+# ---------------------------------------------------------------- nach der Dateigröße (ab 1.129.0)
+
+
+def grosser_scan(seiten=2, breite=2400, hoehe=3200, modus="RGB"):
+    """PDF mit schlecht gepackten Fotos in A4 (Rauschen lässt sich kaum packen)."""
+    import os
+
+    bilder = [Image.frombytes(modus, (breite, hoehe), os.urandom(breite * hoehe * len(modus))) for _ in range(seiten)]
+    aus = io.BytesIO()
+    bilder[0].save(aus, "PDF", resolution=breite / 8.27, save_all=True, append_images=bilder[1:], quality=100)
+    return aus.getvalue()
+
+
+def test_auf_groesse_in_stufen():
+    from custom_components.pebs_assistent import zu_gross
+
+    daten = grosser_scan()
+    klein, wie = zu_gross.auf_groesse(daten, len(daten) // 2)
+    assert len(klein) <= len(daten) // 2 and wie.endswith(" dpi")
+    vorher, nachher = PdfReader(io.BytesIO(daten)), PdfReader(io.BytesIO(klein))
+    assert len(nachher.pages) == 2 and [round(float(x)) for x in nachher.pages[0].mediabox] == [
+        round(float(x)) for x in vorher.pages[0].mediabox]
+    # unerreichbare Grenze: das kleinste Ergebnis (150 dpi)
+    klein, wie = zu_gross.auf_groesse(daten, 10)
+    assert wie == "150 dpi" and max(PdfReader(io.BytesIO(klein)).pages[0].images[0].image.size) <= 1760
+    # nichts zu holen: nur Text
+    from test_textebene import mit_text
+    with pytest.raises(zu_gross.ZuGrossFehler):
+        zu_gross.auf_groesse(mit_text(2), 10)
+    with pytest.raises(zu_gross.ZuGrossFehler):
+        zu_gross.auf_groesse(b"%PDF-1.4 kaputt", 10)
+
+
+def test_auf_groesse_foto():
+    import os
+
+    from custom_components.pebs_assistent import zu_gross
+
+    aus = io.BytesIO()
+    Image.frombytes("RGB", (5000, 2500), os.urandom(5000 * 2500 * 3)).save(aus, "JPEG", quality=100)
+    klein, wie = zu_gross.auf_groesse(aus.getvalue(), 10)
+    with Image.open(io.BytesIO(klein)) as bild:
+        assert bild.size == (3500, 1750) and "3500" in wie
+
+
+@pytest.mark.asyncio
+async def test_grosse_datei_hochladen_wird_verkleinert(hass, paperless, webdav, monkeypatch):
+    from custom_components.pebs_assistent import kern as KERN
+
+    daten = grosser_scan()
+    monkeypatch.setattr(KERN, "MAX_DRIVE_BYTES", len(daten) // 2)
+    kern = await einrichten(hass, paperless, webdav)
+    erg = await kern.async_hochladen(daten, "Gross.pdf")
+    await fertig(kern)
+    dok = kern.daten["dokumente"][erg["id"]]
+    v = dok["verkleinert"]
+    assert v["status"] == "ersetzt" and v["art"] == "datei" and v["groesse"] < v["groesse_vorher"] == len(daten)
+    assert paperless.gesendet[0]["daten"] == webdav.dateien[f"{IMPORT}/Gross.pdf"] and dok["groesse"] == v["groesse"]
+    assert kern.post._schon_da(daten)  # das große Original gilt als schon importiert
+
+
+@pytest.mark.asyncio
+async def test_grosse_datei_ohne_bilder_kommt_trotzdem(hass, paperless, webdav, monkeypatch):
+    from custom_components.pebs_assistent import kern as KERN
+    from test_textebene import mit_text
+
+    monkeypatch.setattr(KERN, "MAX_DRIVE_BYTES", 100)
+    kern = await einrichten(hass, paperless, webdav)
+    daten = mit_text(2)
+    erg = await kern.async_hochladen(daten, "Text.pdf")
+    await fertig(kern)
+    dok = kern.daten["dokumente"][erg["id"]]
+    assert dok["verkleinert"]["status"] == "fehler" and paperless.gesendet[0]["daten"] == daten
+
+
+@pytest.mark.asyncio
+async def test_import_ordner_grosse_datei_und_liegen_gebliebene(hass, paperless, webdav, monkeypatch):
+    """Die Datei, die bis 1.128 „größer als 50 MB“ war, kommt von selbst dran; was liegen bleibt, steht in der Karte."""
+    import ha_attrappe
+    from custom_components.pebs_assistent import kern as KERN
+
+    daten = grosser_scan()
+    monkeypatch.setattr(KERN, "MAX_DRIVE_BYTES", len(daten) // 2)
+    kern = await einrichten(hass, paperless, webdav)
+    webdav.ordner.add(IMPORT)
+    webdav.dateien[f"{IMPORT}/Alt.pdf"] = daten
+    webdav.dateien[f"{IMPORT}/Notiz.xyz"] = b"abc"
+    zeit = ha_attrappe.UHR.now().isoformat()
+    kern.post.st.update(pfad=IMPORT, grundstand=zeit, bekannt={"Alt.pdf": zeit, "Notiz.xyz": zeit, "Weg.pdf": zeit},
+                        kandidaten={}, uebersprungen=[
+        {"name": "Alt.pdf", "grund": "größer als 50 MB", "zeit": zeit},
+        {"name": "Weg.pdf", "grund": "größer als 50 MB", "zeit": zeit},
+        {"name": "Notiz.xyz", "grund": "Dateityp „.xyz“ wird nicht unterstützt", "zeit": zeit}])
+    await kern.post.pruefen()
+    assert [x["name"] for x in kern.ergebnis()["beobachten"]["liegen"]] == ["Notiz.xyz"]
+    ha_attrappe.UHR.vor(minutes=6)
+    await kern.post.pruefen()
+    await fertig(kern)
+    dok = next(iter(kern.daten["dokumente"].values()))
+    assert dok["name"] == "Alt.pdf" and dok["verkleinert"]["status"] == "ersetzt"
+    assert webdav.dateien[dok["drive_pfad"]] == paperless.gesendet[0]["daten"] and len(paperless.gesendet[0]["daten"]) < len(daten)
+    erg = kern.post.doch_importieren(["Notiz.xyz"], True)
+    assert erg["ok"] and not kern.post.liegen() and f"{IMPORT}/Notiz.xyz" in webdav.dateien
+
+
+@pytest.mark.asyncio
+async def test_altbestand_zu_gross_kommt_noch_einmal(hass, paperless, webdav):
+    kern = await einrichten(hass, paperless, webdav)
+    kern.altbestand.st.update(status="fertig", liste=[], uebersprungen_anzahl=2, uebersprungen=[
+        {"id": 82, "titel": "Gebäude", "grund": "Datei zu groß."}, {"id": 83, "titel": "Weg", "grund": "nicht mehr in Paperless"}])
+    await kern.altbestand.async_laden()
+    st = kern.altbestand.st
+    assert st["status"] == "laeuft" and [x["id"] for x in st["liste"]] == [82] and st["uebersprungen_anzahl"] == 1

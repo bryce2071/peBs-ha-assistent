@@ -76,6 +76,14 @@ class Altbestand:
         self.vorher = gespeichert if isinstance(gespeichert, dict) else {}
         if self.st.get("status") not in STATUS:
             self.st["status"] = "aus"
+        # Ab 1.129.0 lädt der Assistent bis 150 MB: was vorher „zu groß“ war, kommt noch einmal dran
+        gross = [u for u in self.st.get("uebersprungen") or [] if str(u.get("grund") or "") == "Datei zu groß."]
+        if gross:
+            self.st["uebersprungen"] = [u for u in self.st["uebersprungen"] if u not in gross]
+            self.st["uebersprungen_anzahl"] = max(0, int(self.st.get("uebersprungen_anzahl") or 0) - len(gross))
+            self.st["liste"] = [*(self.st.get("liste") or []), *({"id": u["id"], "title": u["titel"]} for u in gross)]
+            if self.st["status"] == "fertig":
+                self.st["status"] = "laeuft"
 
     def _vorher_sichern(self) -> None:
         self._vorher_store.async_delay_save(lambda: self.vorher, 5)
@@ -221,7 +229,8 @@ class Altbestand:
                 self._ueberspringen(x, "nicht mehr in Paperless")
                 continue
             self._vorher_merken(nr, meta)
-            erg = await self.k.pl_eingang.uebernehmen(pl, {**x, "title": meta.get("title") or x.get("title")},
+            dazu = {f: meta[f] for f in ("original_file_name", "mime_type") if meta.get(f) and not x.get(f)}
+            erg = await self.k.pl_eingang.uebernehmen(pl, {**x, **dazu, "title": meta.get("title") or x.get("title")},
                                                       altbestand=True)
             if erg.get("ok"):
                 versuche.pop(str(nr), None)

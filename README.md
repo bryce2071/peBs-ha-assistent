@@ -81,6 +81,11 @@ German user interface.*
   Einschalten schon im Ordner liegt, bleibt liegen; eigene Kopien des Assistenten werden nie noch einmal importiert.
   Ordner mit `_` vorne (`_Originale`, `_Unsortiert` von peBs Ordnerstruktur …) bleiben immer liegen. Hochladen in der
   Karte wartet nicht. Abschaltbar in der Karte unter Einstellungen.
+- **Zu große Dateien** (ab 1.129.0): Angenommen werden Dateien bis 150 MB (Hochladen, Import-Ordner, Mail-Anhänge,
+  Paperless). Über 50 MB verkleinert der Assistent PDFs und Fotos vorher selbst – Bilder auf 300, sonst 200, sonst
+  150 dpi – und ersetzt danach die große Datei in Drive. Lässt sich eine Datei nicht verkleinern, kommt sie so mit.
+- **Liegen gebliebene Dateien** (ab 1.129.0): Was im Import-Ordner nicht importiert wurde, steht mit Grund oben unter
+  „Zu tun“ – „Noch einmal versuchen“ oder „Gesehen – liegen lassen“.
 - **Datei zu groß für Paperless** (ab 1.93.0): Lehnt Paperless eine Seite als Bild ab (mehr als 179 Megapixel), verkleinert
   der Assistent die Datei, sendet sie neu und ersetzt danach die große in Drive. Ist nur das Seitenmaß übergroß, bleibt
   das Bild unverändert scharf. Scheitert die Umwandlung einer Office-Datei, versucht er es bis zu zweimal erneut.
@@ -95,7 +100,7 @@ German user interface.*
   **wie bei eigenen Uploads in Paperless ein** – Titel, Absender, Typ, Datum, Tags (dann auch „HA-Import“, „Zu
   erledigen“ bzw. „Bezahlt“) und eine Notiz; unter 1.35.0 schon ausgewertete trägt er nach dem Update nach.
   Übersprungen wird, was schon in der Liste steht (gleiches Paperless-Dokument oder gleicher Inhalt), unbekannte
-  Dateitypen und Dateien über 50 MB. Beim allerersten Start nimmt er die letzten 3 Tage mit, nach
+  Dateitypen und Dateien über 150 MB. Beim allerersten Start nimmt er die letzten 3 Tage mit, nach
   dem Wiedereinschalten nur, was danach kommt; gesucht wird jeweils in den letzten 7 Tagen. Höchstens 20 am Tag von
   selbst (Schutz beim Nachimportieren eines Archivs) – mehr steht in der Karte unter „Nicht übernommen“ mit „Doch
   übernehmen“. Abschaltbar in der Karte unter Einstellungen.

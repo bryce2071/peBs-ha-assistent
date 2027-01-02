@@ -218,8 +218,8 @@ from .const import (
     ERLEDIGEN_TIMEOUT_S,
     MAX_AUFTRAG_VERSUCHE,
     MAX_JE_ABRUF,
-    MAX_DATEI_BYTES,
     MAX_DRIVE_BYTES,
+    MAX_ROH_BYTES,
     MAX_ORDNER,
     MAX_ABSCHLUSS,
     MAX_SAMMEL,
@@ -505,6 +505,7 @@ class Dokumentenimport:
                     self.daten[schluessel] = gespeichert[schluessel]
         self._alte_zeitueberschreitungen()
         self._direkte_umstellen()
+        self._textebene_nachholen()
         await self.altbestand.async_laden()
         for dok in self.daten["dokumente"].values():  # Aufgaben von vor 1.43.0: Eingang = Auswertung des Dokuments
             logik.erstellt_nachtragen(dok)
@@ -525,6 +526,15 @@ class Dokumentenimport:
         await self.schutz.async_laden()
         await self.chats.async_laden()
         await self.ordnung.async_laden()
+
+    def _textebene_nachholen(self) -> None:
+        """Bis 1.128 verglich ``_text_nachholen`` nur MD5; Paperless 3 nennt SHA-256 – jeder Scan ohne Text endete mit
+        „nicht genau diese Datei“. Diese noch einmal prüfen (einmal: danach trägt der Stand ``vergleich``)."""
+        for dok in self.daten["dokumente"].values():
+            t = dok.get("textebene") or {}
+            if t.get("status") == "unveraendert" and not t.get("vergleich") and \
+                    "nicht genau diese Datei" in str(t.get("hinweis") or ""):
+                dok["textebene"] = {"status": "offen"}
 
     def _direkte_umstellen(self) -> None:
         """1.35.0 führte direkt in Paperless angekommene Dokumente als Duplikat (in Paperless nichts ändern). Ab 1.36.0
@@ -875,6 +885,9 @@ class Dokumentenimport:
         """Dokument anlegen und verarbeiten. quelle: karte | dienst | drive (Datei liegt schon im Import-Ordner,
         drive_pfad) | drive-ordner (aus einem Unterordner des Import-Ordners) | paperless (kam direkt in Paperless an,
         paperless_id – nichts hochladen, die Auswertung trägt dort ein); zusatz: weitere Felder, z. B. aus_paperless."""
+        kleiner = None
+        if not (zusatz or {}).get("altbestand"):  # Altbestand bleibt, wie er ist, in Paperless – ohne Kopie in Drive
+            inhalt, kleiner = await self._auf_groesse(inhalt, name)
         dok_id = logik.neue_id()
         lokal = self._eingang(dok_id, name)
         await self.hass.async_add_executor_job(dateien.schreiben, lokal, inhalt)
@@ -885,6 +898,8 @@ class Dokumentenimport:
             "auswertung": None, "aufgaben": [], "ablage": {}, "fehler": "", "warnung": "", "starts": 0,
             "quelle": quelle, "sha256": hashlib.sha256(inhalt).hexdigest(), "weitergaben": [],
         }
+        if kleiner:  # das Original in Drive ersetzt _verkleinert_ersetzen, sobald Paperless die Datei hat
+            dok["verkleinert"] = kleiner
         if ziel:
             dok["ziel_hinweis"] = ziel
         if herkunft:
@@ -961,8 +976,22 @@ class Dokumentenimport:
         wd = self._webdav()
         if wd and not dok.get("paperless_id") and dok.get("drive_pfad") and \
                 ((dok.get("schritte") or {}).get("drive") or {}).get("ok"):
-            return await wd.laden(str(dok["drive_pfad"]), MAX_DRIVE_BYTES) or None
+            return await wd.laden(str(dok["drive_pfad"]), MAX_ROH_BYTES) or None
         return None
+
+    async def _auf_groesse(self, inhalt: bytes, name: str) -> tuple[bytes, dict[str, Any] | None]:
+        """Ab 1.129.0 (Regel des Nutzers: zu große Dateien verkleinern statt ablehnen): über MAX_DRIVE_BYTES die Bilder
+        herunterrechnen. Geht das nicht, bleibt die Datei, wie sie ist – übernommen wird sie trotzdem."""
+        if len(inhalt) <= MAX_DRIVE_BYTES or not (endung(name) == ".pdf" or logik.ist_bild(name)):
+            return inhalt, None
+        stand = {"art": "datei", "zeit": _iso(), "versuche": 0, "groesse_vorher": len(inhalt)}
+        try:
+            klein, wie = await self.hass.async_add_executor_job(zu_gross.auf_groesse, inhalt, MAX_DRIVE_BYTES)
+        except zu_gross.ZuGrossFehler as err:
+            _LOGGER.info("peBs Assistent: große Datei nicht verkleinert (%s)", err)
+            return inhalt, {**stand, "status": "fehler", "hinweis": str(err)[:300]}
+        return klein, {**stand, "status": "offen", "wie": wie, "groesse": len(klein),
+                       "sha256_vorher": hashlib.sha256(inhalt).hexdigest(), "sha256": hashlib.sha256(klein).hexdigest()}
 
     async def _anders_senden(self, dok: dict[str, Any], s: dict[str, Any], ergebnis: str) -> bool:
         """Paperless konnte die Datei nicht verarbeiten – lässt sich das hier beheben? True = noch einmal senden.
@@ -999,7 +1028,7 @@ class Dokumentenimport:
             "pixel": v.get("pixel") or zahlen[0], "erlaubt": zahlen[1],
             "groesse_vorher": v.get("groesse_vorher") or len(inhalt), "groesse": len(klein),
             "sha256_vorher": v.get("sha256_vorher") or hashlib.sha256(inhalt).hexdigest(),
-            "sha256": hashlib.sha256(klein).hexdigest()}
+            "sha256": hashlib.sha256(klein).hexdigest(), **({"wie": v["wie"]} if v.get("wie") else {})}
         dok["groesse"] = len(klein)
         dok["schritte"]["paperless"] = {}
         self._speichern()
@@ -1025,7 +1054,7 @@ class Dokumentenimport:
                 raise QuellenFehler("Die verkleinerte Fassung ist nicht mehr da.")
             async with self._sem:  # nicht gleichzeitig einsortieren
                 pfad = str(dok["drive_pfad"])
-                da = hashlib.sha256(await wd.laden(pfad, MAX_DRIVE_BYTES)).hexdigest()
+                da = hashlib.sha256(await wd.laden(pfad, MAX_ROH_BYTES)).hexdigest()
                 if da == v["sha256"]:
                     v["status"] = "ersetzt"
                 elif da != v.get("sha256_vorher"):
@@ -1257,7 +1286,7 @@ class Dokumentenimport:
     async def _text_nachholen(self, dok: dict[str, Any], t: dict[str, Any], pl: Paperless, wd: WebDav) -> None:
         """Ersetzt wird nur, wenn alles passt:
         - Die Datei hat Seiten ohne Text (textebene.pruefen) – sonst Stand „vorhanden“.
-        - In Paperless liegt genau diese Datei (MD5 des Originals) und eine archivierte Fassung.
+        - In Paperless liegt genau diese Datei (Prüfsumme des Originals) und eine archivierte Fassung.
         - Die Fassung lohnt sich (textebene.lohnt: gleiche Seitenzahl, keine Seite verliert Text, mindestens eine
           bekommt welchen).
         - In Drive liegt noch genau die geprüfte Datei – hat sie jemand geändert, bleibt sie, wie sie ist.
@@ -1266,7 +1295,7 @@ class Dokumentenimport:
         if dok.get("lokal") and await self.hass.async_add_executor_job(dateien.vorhanden, dok["lokal"]):
             inhalt = await self.hass.async_add_executor_job(dateien.lesen, dok["lokal"])
         if inhalt is None:  # später (Takt): die Datei aus Drive selbst
-            inhalt = await wd.laden(str(dok.get("drive_pfad") or ""), MAX_DRIVE_BYTES)
+            inhalt = await wd.laden(str(dok.get("drive_pfad") or ""), MAX_ROH_BYTES)
         vorher = await self.hass.async_add_executor_job(textebene.pruefen, inhalt)
         t.update(seiten=int(vorher["seiten"]), ohne_text=len(vorher["ohne_text"]))
         if vorher["fehler"]:
@@ -1278,8 +1307,11 @@ class Dokumentenimport:
         meta = await pl.metadaten(dok["paperless_id"])
         if not meta:
             raise QuellenFehler("Paperless nennt keine Angaben zur Datei (Metadaten).")
-        pruefsumme = str(meta.get("original_checksum") or "")
-        if not pruefsumme or pruefsumme != hashlib.md5(inhalt).hexdigest():  # noqa: S324 – Paperless nennt MD5
+        pruefsumme = str(meta.get("original_checksum") or "").lower()
+        # bis 1.128 nur MD5 – Paperless 3 nennt SHA-256, deshalb passte es nie und kein Scan bekam seinen Text
+        if not pruefsumme or pruefsumme not in (hashlib.sha256(inhalt).hexdigest(),
+                                                hashlib.md5(inhalt).hexdigest()):  # noqa: S324
+            t["vergleich"] = 2
             self._text_ende(t, "unveraendert", "In Paperless liegt nicht genau diese Datei – nichts ersetzt.")
             return
         if not meta.get("has_archive_version"):
@@ -1294,7 +1326,7 @@ class Dokumentenimport:
         sha_vorher = hashlib.sha256(inhalt).hexdigest()
         async with self._sem:
             pfad = str(dok.get("drive_pfad") or "")  # erst jetzt lesen: kann inzwischen einsortiert worden sein
-            jetzt_da = await wd.laden(pfad, MAX_DRIVE_BYTES)  # fehlt sie gerade, versucht es der Takt später
+            jetzt_da = await wd.laden(pfad, MAX_ROH_BYTES)  # fehlt sie gerade, versucht es der Takt später
             if hashlib.sha256(jetzt_da).hexdigest() != sha_vorher:
                 self._text_ende(t, "unveraendert", "Die Datei in Drive wurde inzwischen geändert – nichts ersetzt.")
                 return
@@ -1588,7 +1620,7 @@ class Dokumentenimport:
         if name == DIENST_PAPERLESS_UEBERNEHMEN:
             return await self.pl_eingang.von_hand(daten)
         if name == DIENST_ORDNER_IMPORTIEREN:
-            return self.post.doch_importieren(daten.get("namen"))
+            return self.post.doch_importieren(daten.get("namen"), wahr(daten.get("gesehen")))
         if name == DIENST_WIEDERHOLEN:
             if daten.get("ids") not in (None, "", []):
                 return await self._viele(daten, self._wiederholen)
@@ -2244,13 +2276,13 @@ class Dokumentenimport:
             return {"ok": False, "fehler": f"Dateityp „{endung(voll) or 'ohne Endung'}“ wird nicht unterstützt."}
 
         def lesen() -> bytes | None:
-            if not os.path.isfile(voll) or os.path.getsize(voll) > MAX_DATEI_BYTES:
+            if not os.path.isfile(voll) or os.path.getsize(voll) > MAX_ROH_BYTES:
                 return None
             return dateien.lesen(voll)
 
         inhalt = await self.hass.async_add_executor_job(lesen)
         if inhalt is None:
-            return {"ok": False, "fehler": "Datei nicht gefunden oder größer als 15 MB."}
+            return {"ok": False, "fehler": f"Datei nicht gefunden oder größer als {MAX_ROH_BYTES // (1024 * 1024)} MB."}
         erg = await self.async_hochladen(inhalt, os.path.basename(voll), titel=str(daten.get("titel") or ""),
                                          von=txt(daten.get("von"), 60) or "Dienst", quelle="dienst")
         if erg.get("ok") and wahr(daten.get("loeschen")):

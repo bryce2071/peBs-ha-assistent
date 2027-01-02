@@ -502,6 +502,10 @@
         "namen": {
           "name": "File names",
           "description": "Name or list of names in the import folder."
+        },
+        "gesehen": {
+          "name": "Just stop showing",
+          "description": "The files stay in the import folder, the notice under “To do” disappears."
         }
       }
     },

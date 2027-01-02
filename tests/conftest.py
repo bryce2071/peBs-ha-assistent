@@ -122,7 +122,7 @@ class FakePaperless:
             self.dokumente[nr] = {"id": nr, "title": titel, "content": self.text, "tags": list(tags),
                                   "correspondent": 3, "document_type": None, "created": "2026-12-07",
                                   "page_count": 1, "datei": daten,
-                                  "original_md5": hashlib.md5(daten).hexdigest()}  # noqa: S324
+                                  "original_sha": hashlib.sha256(daten).hexdigest()}  # Paperless 3; bis 2.x MD5
             if self.archiv is not None:
                 self.dokumente[nr]["archiv"] = self.archiv
             self.aufgaben[kennung] = [{"task_id": kennung, "status": "STARTED"},
@@ -290,7 +290,7 @@ class FakePaperless:
         d = self.dokumente.get(dok_id)
         if d is None:
             return {}
-        return {"original_checksum": d.get("original_md5", ""), "has_archive_version": "archiv" in d}
+        return {"original_checksum": d.get("original_sha", ""), "has_archive_version": "archiv" in d}
 
     def direkt(self, nr: int, titel: str, *, datei: bytes | None = None, stunden_alt: float = 1,
                original: str | None = None, mime: str = "application/pdf", tags: list[int] | None = None) -> None:

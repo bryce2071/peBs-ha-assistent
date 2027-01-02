@@ -22,7 +22,7 @@ from .const import KEIN, PAPERLESS_DOMAIN, WEBDAV_DOMAIN, ZEITLIMIT_S
 from .logik import abs_pfad, ist_unter
 
 _LOGGER = logging.getLogger(__name__)
-MAX_LADEN = 80 * 1024 * 1024
+MAX_LADEN = 150 * 1024 * 1024  # wie const.MAX_ROH_BYTES
 
 
 class QuellenFehler(Exception):
@@ -484,7 +484,8 @@ class Paperless:
         return str((daten or {}).get("original_checksum") or "") if status < 400 and isinstance(daten, dict) else ""
 
     async def metadaten(self, dok_id: int) -> dict[str, Any]:
-        """Angaben zur Datei (ab 1.49.0): original_checksum (MD5 des Originals), has_archive_version (Fassung mit
+        """Angaben zur Datei (ab 1.49.0): original_checksum (Original: MD5 bis
+        Paperless 2, SHA-256 ab Paperless 3), has_archive_version (Fassung mit
         Texterkennung vorhanden) …; leer, wenn Paperless sie nicht herausgibt."""
         status, daten = await self._anfrage("GET", f"/api/documents/{int(dok_id)}/metadata/", erlaubt=(403, 404))
         return daten if status < 400 and isinstance(daten, dict) else {}

@@ -77,6 +77,9 @@ Gearbeitet wird wie ein Programm mit Haken, nicht aus dem Kopf:
 - [ ] Sicheres selbst erledigen und nur melden, bei Unsicherheit fragen; alles lässt sich rückgängig machen oder umhängen.
 - [ ] Vor dem Anlegen auf Doppeltes prüfen; sicher Doppeltes löschen und melden, sonst fragen und beide zeigen.
 - [ ] Beim Einlesen nie etwas Unlesbares still weglassen: zählen, zeigen und fragen (Grundregel, gilt für alles).
+- [ ] Eine zu große Datei wird verkleinert (peBs Assistent, `zu_gross.auf_groesse`) oder trotzdem gelesen, nie abgelehnt oder still
+      übergangen. Die 16 MB von Home Assistant gelten nur je Anfrage beim Hochladen, nicht beim Lesen aus Drive oder Paperless.
+- [ ] Ein Scan ohne Text bekommt ihn aus Paperless (Prüfsumme: SHA-256 ab Paperless 3, MD5 davor).
 - [ ] Was an einer Stelle erledigt ist, ist überall erledigt (`docs/verbund.md`).
 - [ ] Bereiche mit Zahlen oder Listen sagen, woher sie kommen und was zu tun ist („Für dich: …“).
 - [ ] Ein gefundener Fehler wird gleich in allen Integrationen behoben, nicht nur an der einen Stelle.

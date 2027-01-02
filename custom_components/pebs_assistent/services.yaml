@@ -155,6 +155,9 @@ ordner_importieren:
       required: true
       selector:
         object:
+    gesehen:
+      selector:
+        boolean:
 entfernen:
   fields:
     id:

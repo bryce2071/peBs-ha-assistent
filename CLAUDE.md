@@ -23,6 +23,7 @@ die genannten Dateien öffnen. Pfade unter `custom_components/pebs_assistent/`; 
 | Word, Excel, Textdateien und Listen als Seiten; jedes Bild mit zwei Fingern öffnen | `Blätter und Bilder ab 1.124.0` | `frontend/pebs-blaetter.js`, `frontend/pebs-ansehen.js`, Karte (`__pebsAnsehen`, `liste`), `tests/browser_ansehen.py` |
 | Dokumente direkt aus Paperless | `Paperless-Eingang ab` | `paperless_eingang.py`, `kern.py` |
 | Altbestand aus Paperless | `Altbestand ab` | `altbestand.py` |
+| Zu große Dateien (MB) verkleinern, liegen gebliebene Dateien im Import-Ordner | `Zu große Dateien ab 1.129.0` | `zu_gross.py` (`auf_groesse`), `kern.py` (`_auf_groesse`), `posteingang.py` (`liegen`), Karte (`_liegenHtml`) |
 | Datei zu groß für Paperless, Office-Umwandlung | `Zu groß für Paperless ab` | `zu_gross.py`, `kern.py` |
 | Texterkennung bei Scans | `Textebene ab` | `textebene.py`, `kern.py` |
 | PDFs mit Passwort | `PDFs mit Passwort` | `pdf_schutz.py`, `entsperren.py` |
@@ -146,6 +147,17 @@ die genannten Dateien öffnen. Pfade unter `custom_components/pebs_assistent/`; 
   wird auf die Meldung (`meldung`): Seitenmaß per `scale_by` verkleinern (verlustfrei), übergroße Bilder herunterrechnen,
   neu senden (`VERKLEINERN_VERSUCHE`), danach die Datei in Drive ersetzen (SHA-256-Vergleich wie bei der Textebene).
   Stand `dok["verkleinert"]` (status offen|ersetzt|geaendert|fehler, art seite|bild, pixel, erlaubt, sha256…).
+- Zu große Dateien ab 1.129.0 (Regel des Nutzers vom 27.12.2026 und 2.1.2027: zu große Dateien verkleinern, nie ablehnen oder liegen
+  lassen). Bis 1.128 griff das Verkleinern nur bei Megapixeln; nach MB galt beim Hochladen 15, im Import-Ordner und in Paperless 50 –
+  zwei Scans über 50 MB blieben seit dem 31.12.2026 unbemerkt in „00 Eingang“. Jetzt: `MAX_ROH_BYTES` (150 MB) ist die harte Grenze
+  überall (Upload-Ansicht mit `request._client_max_size`, Import-Ordner, Paperless, Mail-Anhänge); über `MAX_DRIVE_BYTES` (50 MB)
+  rechnet `kern._auf_groesse` am Anfang von `_anlegen` PDFs und Fotos herunter (`zu_gross.auf_groesse`: `STUFEN` 300, 200, 150 dpi,
+  jede vom Original aus; Masken und reine Schwarzweiß-Bilder bleiben). Stand `dok["verkleinert"]` mit `art` „datei“ und `wie`; das große
+  Original in Drive ersetzt `_verkleinert_ersetzen` wie bei den Megapixeln. Geht es nicht, kommt die Datei so mit. Gemessen: 89 MB mit
+  16 Seiten → 20 MB in rund 8 s, 300 MB Speicher zusätzlich.
+  Liegen Gebliebenes: `st["liegen"]` (`_liegen_pflegen`, `liegen()`) → Karte `_liegenHtml` oben in „Zu tun“ (zählt nicht mit), Dienst
+  `ordner_importieren` mit `gesehen`. Was nur an den 50 MB scheiterte, importiert sich nach dem Update selbst, ebenso „Datei zu groß.“
+  im Altbestand. Tests: `tests/test_zu_gross.py`.
 - Office-Dateien ab 1.93.0: „Error while converting document to PDF“ → bis `OFFICE_VERSUCHE` Mal nach `OFFICE_PAUSE_S` neu.
   Ursache war Gotenberg: „LibreOffice socket not available: context deadline exceeded“ (Startzeit-Grenze 20 s, NAS zu
   langsam); steht nur im Log des Containers, nicht in der Meldung von Paperless.
@@ -1145,6 +1157,10 @@ die genannten Dateien öffnen. Pfade unter `custom_components/pebs_assistent/`; 
   Felder oder Antwort, dort mitziehen. Ab 1.48.1: Seitenbilder liegen nur im Speicher – `async_laden` macht
   `lesen`-Aufträge mit status laeuft wieder fällig; der Platzhalter („Platz N ist frei – nichts zu lesen“) und
   `WERTE_ANLEITUNG` sagen Claude, dann offene_auftraege neu zu holen.
+- Textebene, Fehler bis 1.128: `_text_nachholen` verglich nur MD5, Paperless 3 nennt SHA-256 – alle 10 Scans ohne Text endeten mit
+  „nicht genau diese Datei“, ersetzt wurde nie einer. Ab 1.129.0 gilt beides; `_textebene_nachholen` öffnet die Gescheiterten beim
+  Laden einmal wieder (`vergleich` 2 = mit dem neuen Vergleich geprüft). Merksatz: Ein Feature, das bei echten Daten noch nie gegriffen
+  hat (Zähler 0), ist verdächtig – nach der Veröffentlichung am Ergebnis prüfen, nicht nur am Test mit eigener Attrappe.
 - Textebene ab 1.49.0 (`textebene.py` – ohne HA, blockierend, pypdf: `pruefen` zählt Seiten ohne Text, `lohnt`
   entscheidet; Kern: `_text_faellig`, `_schritt_text`, `_text_nachholen`): PDFs bekommen beim Anlegen
   `dok["textebene"] = {"status": "offen"}` (nur bei Option `textebene`); nach Paperless ersetzt `_schritt_text` die

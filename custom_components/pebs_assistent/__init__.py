@@ -139,6 +139,7 @@ from .const import (
     MAIL_ORDNER,
     MAIL_SPEICHER,
     MAX_DATEI_BYTES,
+    MAX_ROH_BYTES,
     NAME,
     NUR_ADMIN,
     NUR_ANTWORT,
@@ -521,16 +522,19 @@ class HochladenAnsicht(HomeAssistantView):
         benutzer = request.get("hass_user")
         if not _darf(kern, benutzer):
             return self.json({"ok": False, "fehler": "Nur für Administratoren freigegeben."}, status_code=403)
+        zu_viel = f"Datei zu groß (höchstens {MAX_ROH_BYTES // (1024 * 1024)} MB je Datei)."
+        # ab 1.129.0: Home Assistant nimmt sonst nur 16 MB je Anfrage an (so macht es auch dessen Datei-Upload)
+        request._client_max_size = MAX_ROH_BYTES + 1024 * 1024  # noqa: SLF001
         try:
             daten = await request.post()
-        except ValueError:
-            return self.json({"ok": False, "fehler": "Datei zu groß (höchstens 15 MB je Datei)."}, status_code=413)
+        except (ValueError, web.HTTPRequestEntityTooLarge):
+            return self.json({"ok": False, "fehler": zu_viel}, status_code=413)
         datei = daten.get("datei")
         if datei is None or not hasattr(datei, "file"):
             return self.json({"ok": False, "fehler": "Keine Datei erhalten."}, status_code=400)
-        inhalt = await self.hass.async_add_executor_job(datei.file.read, MAX_DATEI_BYTES + 1)
-        if len(inhalt) > MAX_DATEI_BYTES:
-            return self.json({"ok": False, "fehler": "Datei zu groß (höchstens 15 MB je Datei)."}, status_code=413)
+        inhalt = await self.hass.async_add_executor_job(datei.file.read, MAX_ROH_BYTES + 1)
+        if len(inhalt) > MAX_ROH_BYTES:
+            return self.json({"ok": False, "fehler": zu_viel}, status_code=413)
 
         def zahl(feld: str, standard: int) -> int:
             try:
