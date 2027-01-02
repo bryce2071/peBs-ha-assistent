@@ -1755,19 +1755,32 @@ class Dokumentenimport:
         return {"ok": True, "anzahl": len(aus), "dokumente": aus}
 
     def _einkauf_belege(self) -> dict[str, Any]:
-        """Für peBs Einkäufe: alle Kassenzettel mit dem Feld „einkauf“ (Positionen von Claude). Nur lesen."""
-        aus = []
+        """Für peBs Einkäufe: alle Kassenzettel mit dem Feld „einkauf“ (Positionen von Claude). Nur lesen. Ab 1.128.0 sagt
+        die Antwort auch, was fehlt: „warten“ (Kennungen, die gerade neu ausgewertet werden oder sich nicht lesen ließen),
+        „keiner“ (ausgewertet, kein Einkauf) und „ohne“ (sieht nach Kassenbeleg aus, aber ohne „einkauf“)."""
+        aus, warten, keiner, ohne = [], [], [], []
         for dok in self._sortiert():
             if dok.get("frage") or dok.get("mail"):
                 continue
             try:
                 eintrag = logik.einkauf_beleg(dok)
+                lage = logik.einkauf_lage(dok)
             except Exception:  # noqa: BLE001 – ein kaputtes Dokument soll die Liste nicht verhindern
-                _LOGGER.debug("Kassenzettel %s nicht lesbar", dok.get("id"), exc_info=True)
+                _LOGGER.warning("Kassenzettel %s nicht lesbar", dok.get("id"), exc_info=True)
+                warten.append(dok.get("id"))
                 continue
             if eintrag:
                 aus.append(eintrag)
-        return {"ok": True, "anzahl": len(aus), "dokumente": aus}
+            elif lage == "wartet":
+                warten.append(dok["id"])
+            elif lage == "kassenbeleg":
+                a = dok.get("auswertung") or {}
+                ohne.append({"id": dok["id"], "paperless_id": dok.get("paperless_id"), "titel": txt(a.get("titel"), 120),
+                             "datum": a.get("datum") or str(dok.get("hochgeladen") or "")[:10],
+                             "person": logik.person_von(dok)["name"], "stand": a.get("stand") or ""})
+            else:
+                keiner.append(dok["id"])
+        return {"ok": True, "anzahl": len(aus), "dokumente": aus, "warten": warten, "keiner": keiner, "ohne": ohne}
 
     async def _einkauf_nachholen(self, daten: dict[str, Any]) -> dict[str, Any]:
         """Für peBs Einkäufe: Kassenzettel, die schon in Paperless liegen (Dokumenttyp, Standard „Kassenzettel“), von

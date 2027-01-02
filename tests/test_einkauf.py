@@ -80,6 +80,7 @@ async def test_kassenbon_auswerten_und_belege(hass, paperless, webdav):
     assert antwort["ok"], antwort
     belege = await dienst(hass, "einkauf_belege")
     assert belege["ok"] and belege["anzahl"] == 1
+    assert belege["warten"] == [] and belege["ohne"] == [] and belege["keiner"] == []  # ab 1.128.0
     b = belege["dokumente"][0]
     assert b["id"] == erg["id"] and b["einkauf"]["haendler"] == "Muster Markt" and b["person"] == "Pia"
     assert len(b["einkauf"]["positionen"]) == 5 and b["stand"]
@@ -146,7 +147,34 @@ def test_jede_zeile_bleibt_an_ihrem_platz():
                           {"text": "", "preis": None}, "x"]}
     e, _h, p = logik.einkauf_pruefen(roh, date(2026, 12, 29))
     assert [(x["text"], x["preis"], x.get("preis_fehlt", False)) for x in e["positionen"]] == [
-        ("NT SPIEL SET", 0.0, True), ("(nicht lesbar)", 10.0, False), ("MUSTER KETCHUP", 5.19, False)]
+        ("NT SPIEL SET", 0.0, True), ("(nicht lesbar)", 10.0, False), ("MUSTER KETCHUP", 5.19, False),
+        ("x", 0.0, True)]  # ab 1.128.0: auch eine Zeile, die nur als Text kommt, bleibt
     assert not p["stimmt"] and p["differenz"] == 4.81
     regel = logik.EINKAUF_ANLEITUNG
     assert "aus derselben Zeile" in regel and "preis weglassen" in regel.replace("\n", " ") and "Dateiname" in regel
+
+
+def test_nichts_unlesbares_weglassen():
+    """Ab 1.128.0 (Grundregel des Nutzers vom 2.1.2027): Ein Beleg kommt auch an, wenn keine Zeile oder die Summe nicht zu
+    lesen war – mit Kennzeichen, damit peBs Einkäufe danach fragt."""
+    e, h, p = logik.einkauf_pruefen({"haendler": "Muster Markt", "summe": "12,50", "positionen": []}, HEUTE)
+    assert e["summe"] == 12.5 and "summe_fehlt" not in e and not p["stimmt"]
+    assert e["positionen"] == [{"text": "(nicht lesbar)", "preis": 0.0, "preis_fehlt": True}] and "nach" in h[0]
+    e, _h, _p = logik.einkauf_pruefen({"haendler": "Muster Markt", "positionen": [{"text": "BROT", "preis": 3}]}, HEUTE)
+    assert e["summe"] == 3 and e["summe_fehlt"] is True
+    e, _h, _p = logik.einkauf_pruefen({"positionen": [{"menge": 2}]}, HEUTE)
+    assert e["positionen"][0]["text"] == "(nicht lesbar)" and e["positionen"][0]["menge"] == 2
+    assert logik.einkauf_pruefen({"positionen": []}, HEUTE)[0] is None  # gar nichts: kein Beleg
+    viele = [{"text": f"ARTIKEL {n}", "preis": 1} for n in range(logik.EINKAUF_MAX_POSITIONEN + 3)]
+    assert logik.einkauf_pruefen({"summe": 1, "positionen": viele}, HEUTE)[0]["gekuerzt"] == 3
+    assert "kein Grund" in logik.EINKAUF_LESEN_ANLEITUNG and "nie das Feld" in logik.EINKAUF_ANLEITUNG
+
+
+def test_einkauf_lage():
+    """Ab 1.128.0: peBs Einkäufe erfährt, warum ein Dokument ohne „einkauf“ kommt."""
+    assert logik.einkauf_lage({"auswertung": {"einkauf": {"positionen": []}}}) == ""
+    assert logik.einkauf_lage({"auswertung": {"einkauf": {}}, "warte_auf_neu": True}) == "wartet"
+    assert logik.einkauf_lage({}) == "wartet"
+    assert logik.einkauf_lage({"auswertung": {"art": "Rechnung", "paperless": {"dokumenttyp": "Rechnung"}}}) == "keiner"
+    assert logik.einkauf_lage({"auswertung": {"art": "Kassenbon"}}) == "kassenbeleg"
+    assert logik.einkauf_lage({"auswertung": {"art": "Beleg", "paperless": {"dokumenttyp": "Tankquittung"}}}) == "kassenbeleg"

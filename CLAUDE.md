@@ -1201,6 +1201,13 @@ die genannten Dateien öffnen. Pfade unter `custom_components/pebs_assistent/`; 
   „Kassenzettel“) solche Aufträge an – ohne `bekannte` und schon beauftragte. Kassenbons bleiben im Zahlungsabgleich
   ein „beleg“ wie bisher. Ändern sich Felder, Dienste oder Antworten, in peBs Einkäufe (`quellen.py`,
   `kern._belege_uebernehmen`, `kern._lesen_uebernehmen`, `logik.bon_sauber`) mitziehen.
+- Kassenbelege nie still weglassen (ab 1.128.0, mit peBs Einkäufe ab 1.24.0; Grundregel des Nutzers vom 2.1.2027: nichts
+  Unlesbares weglassen, ohne ihn zu fragen). `einkauf_pruefen`: ohne lesbare Zeile eine Position „(nicht lesbar)“ mit
+  `preis_fehlt`, sobald Laden oder Summe feststehen; fehlende Summe → `summe_fehlt: true` (vorher nur gerechnet, die Probe ging
+  damit immer auf); zu viele Zeilen → `gekuerzt` (Anzahl). Dienst `einkauf_belege` nennt dazu `warten`, `keiner`, `ohne`
+  (`logik.einkauf_lage`) – peBs Einkäufe unterscheidet so „wird neu ausgewertet“, „kein Einkauf“ und „Kassenbeleg ohne
+  einkauf“. Die Leseregeln sagen Claude, dass „schlecht lesbar“ kein Grund zum Weglassen ist. Anlass: Vier ältere Belege hatte
+  Claude gelesen und weggelassen, das stand nur in seiner Antwort. Wer hier Felder ändert: peBs Einkäufe mitziehen.
 - peBs Laborwerte ab 1.74.0 (Repo peBs-ha-laborwerte): Feld `labor` der Auswertung eines Laborbefunds (auch Arzt-
   oder Entlassbrief mit Laborwerten) – `logik.labor_pruefen` (Werte bleiben Text wie gedruckt, name/wert Pflicht,
   einheit, referenz, markierung nur hoch|niedrig, datum je Wert, `fuer` aus „Werte lesen“; Namen und Labor maskiert;

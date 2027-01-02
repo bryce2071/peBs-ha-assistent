@@ -656,7 +656,8 @@ EINKAUF_ANLEITUNG = (
     "name weglassen (text bleibt, wie gedruckt). Keine Positionen "
     "sind: Zwischensumme, Summe, MwSt.-Zeilen, gegeben, Rückgeld, Bonus- oder Punkte-Infos, "
     "Kartendaten. Nie Karten-, Terminal-, TSE-, Transaktions- oder Kundennummern übernehmen. sicherheit hoch, mittel "
-    "oder niedrig; hinweis: was unklar ist. Nennt der Beleg nur einen Gesamtbetrag (Quittung, Eintritt), ist das eine "
+    "oder niedrig; hinweis: was unklar ist. Ein schlecht lesbarer Beleg kommt trotzdem ganz in einkauf – nie das Feld "
+    "weglassen, weil etwas unleserlich ist; summe weglassen, wenn sie nicht zu lesen ist (nicht rechnen). Nennt der Beleg nur einen Gesamtbetrag (Quittung, Eintritt), ist das eine "
     "Position mit dem, wofür bezahlt wurde. Restaurant: jede Speise und jedes Getränk mit kategorie „restaurant“, "
     "Trinkgeld ebenso; Kraftstoff: menge in Litern (einheit „l“), kategorie „tanken“ – Waren aus dem Tankstellen-Shop "
     "in ihrer eigenen Kategorie. Eine Tankquittung bleibt dabei eine: Titel „Tankquittung …“, ziel Fahrtenbuch und "
@@ -684,8 +685,11 @@ EINKAUF_LESEN_ANLEITUNG = (
     "select:mcp__ha-mcp__ha_get_camera_image), entity_id = bild; die Bilder gehen vor. 2. Lies den Bon genau nach "
     "einkauf_anleitung (Liste der kategorien in einkauf_kategorien, Kategorien im Konto in einkauf_konto, Personen in "
     "haushalt). 3. Speichern: auftrag_speichern mit einkauf (das ganze Objekt) und antwort (1–2 Sätze: Laden, Datum, "
-    "Zahl der Positionen, ob die Summe stimmt – ohne Beträge und Nummern). Ist es gar kein Beleg über einen Kauf vor Ort oder nicht "
-    "lesbar: einkauf weglassen und das in antwort sagen. Zeigt ein Bild nur „Platz … ist frei“ (Home Assistant hat "
+    "Zahl der Positionen, ob die Summe stimmt – ohne Beträge und Nummern). Nicht oder nur teilweise lesbar ist kein Grund, "
+    "einkauf wegzulassen (feste Regel des Nutzers seit 2.1.2027: nichts Unlesbares weglassen, er prüft es selbst): Schick, was "
+    "zu lesen ist – Laden, Datum, Summe, jede gedruckte Zeile; was fehlt, bleibt weg, der Nutzer trägt es im Belegformular "
+    "nach. einkauf nur weglassen, wenn es wirklich kein Beleg über etwas ist, das vor Ort bezahlt wurde – dann in antwort in "
+    "einem Satz sagen, was es ist. Zeigt ein Bild nur „Platz … ist frei“ (Home Assistant hat "
     "neu gestartet), erst offene_auftraege erneut holen."
 )
 
@@ -723,17 +727,22 @@ def einkauf_pruefen(roh: Any, heute: date | None = None) -> tuple[dict[str, Any]
         return None, ["„einkauf“ ist kein Objekt – weggelassen."], {}
     hinweise: list[str] = []
     positionen: list[dict[str, Any]] = []
+    # Grundregel des Nutzers (2.1.2027, ab 1.128.0): keine Zeile still weglassen – was nicht passt, kommt als „nicht
+    # lesbar“ bzw. mit Kennzeichen zu peBs Einkäufe und wird dort zur Frage
+    gekuerzt = 0
     for x in roh.get("positionen") or []:
         if not isinstance(x, dict):
-            continue
+            if not txt(x, 80):
+                continue
+            x = {"text": txt(x, 80)}
         if len(positionen) >= EINKAUF_MAX_POSITIONEN:
-            hinweise.append(f"Mehr als {EINKAUF_MAX_POSITIONEN} Positionen – der Rest fehlt.")
-            break
+            gekuerzt += 1
+            continue
         preis = _vorzeichen_zahl(x.get("preis"))
         text = maskieren(txt(x.get("text"), 80)) or maskieren(txt(x.get("name"), 80))
         # ab 1.109.0: jede Zeile des Belegs bleibt an ihrem Platz – ohne Preis mit preis_fehlt (peBs Einkäufe ab
         # 1.15.0 zeigt die Preisfelder dann leer), ohne Text als „(nicht lesbar)“. Nur ganz Leeres fällt weg.
-        if preis is None and not text:
+        if preis is None and not text and not any(w not in (None, "", 0, [], {}) for w in x.values()):
             continue
         if not text:
             text = "(nicht lesbar)"
@@ -747,12 +756,19 @@ def einkauf_pruefen(roh: Any, heute: date | None = None) -> tuple[dict[str, Any]
             if (zahl := _vorzeichen_zahl(x.get(feld))) is not None:
                 p[feld] = zahl
         positionen.append(p)
+    if gekuerzt:
+        hinweise.append(f"Mehr als {EINKAUF_MAX_POSITIONEN} Positionen – {gekuerzt} fehlen.")
     summe = _vorzeichen_zahl(roh.get("summe"))
     if not positionen:
-        return None, hinweise + ["„einkauf“ ohne lesbare Positionen – weggelassen."], {}
+        if summe is None and not txt(roh.get("haendler"), 60):
+            return None, hinweise + ["„einkauf“ ohne lesbare Positionen – weggelassen."], {}
+        # Laden oder Summe stehen fest, die Zeilen nicht: Der Beleg kommt trotzdem an, mit einer Zeile zum Nachtragen
+        positionen.append({"text": "(nicht lesbar)", "preis": 0.0, "preis_fehlt": True})
+        hinweise.append("Keine Position lesbar – der Nutzer trägt sie im Belegformular nach.")
+    summe_fehlt = summe is None
     if summe is None:
         summe = round(sum(p["preis"] for p in positionen), 2)
-        hinweise.append("Summe des Bons fehlte – aus den Positionen gerechnet.")
+        hinweise.append("Summe des Bons fehlte – der Nutzer wird danach gefragt (vorerst aus den Positionen gerechnet).")
     zahlung = []
     for z in roh.get("zahlung") or []:
         if isinstance(z, dict) and (b := _vorzeichen_zahl(z.get("betrag"))) is not None:
@@ -769,6 +785,10 @@ def einkauf_pruefen(roh: Any, heute: date | None = None) -> tuple[dict[str, Any]
         "sicherheit": sicherheit if sicherheit in SICHERHEIT else "mittel",
         "hinweis": maskieren(txt(roh.get("hinweis"), 300)),
     }
+    if summe_fehlt:
+        aus["summe_fehlt"] = True
+    if gekuerzt:
+        aus["gekuerzt"] = gekuerzt
     # ab 1.106.0 (Belegformular in peBs Einkäufe): Kopf des Belegs und der Text, den die Auswertung nicht braucht
     for feld in ("mwst", "netto", "brutto"):
         if (zahl := _vorzeichen_zahl(roh.get(feld))) is not None:
@@ -792,6 +812,21 @@ def einkauf_beleg(dok: dict[str, Any]) -> dict[str, Any] | None:
             "datum": aus_.get("datum") or einkauf.get("datum") or str(dok.get("hochgeladen") or "")[:10],
             "person": person_von(dok)["name"], "stand": aus_.get("stand") or "", "einkauf": einkauf,
             "abgeschlossen": bool(dok.get("abgeschlossen"))}
+
+
+_KASSENBELEG = re.compile(r"kassen(?:zettel|bon|beleg)|\bbon\b|quittung|tankbeleg|bewirtungsbeleg", re.IGNORECASE)
+
+
+def einkauf_lage(dok: dict[str, Any]) -> str:
+    """Ab 1.128.0 für peBs Einkäufe: warum ein Dokument ohne „einkauf“ kommt – „wartet“ (wird gerade neu ausgewertet),
+    „kassenbeleg“ (sieht nach einem Kassenbeleg aus, das Feld fehlt) oder „keiner“. Mit „einkauf“: „“."""
+    aus_ = dok.get("auswertung") or {}
+    if dok.get("warte_auf_neu") or not aus_:
+        return "wartet"
+    if isinstance(aus_.get("einkauf"), dict):
+        return ""
+    typ = str((aus_.get("paperless") or {}).get("dokumenttyp") or "") if isinstance(aus_.get("paperless"), dict) else ""
+    return "kassenbeleg" if _KASSENBELEG.search(f"{aus_.get('art') or ''} | {typ}") else "keiner"
 
 
 # ---------------------------------------------------------------- Packungsfotos für peBs Medikamente (ab 1.76.0)
