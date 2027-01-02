@@ -89,6 +89,7 @@ Gearbeitet wird wie ein Programm mit Haken, nicht aus dem Kopf:
 ## 6. Vor der Antwort „fertig“
 
 - [ ] Release und Prüfung auf GitHub grün, über den Marketplace genau diese Nummer installiert.
+- [ ] Nur Notizen geändert (CLAUDE.md, README) und keine neue Nummer: `[skip ci]` in den Betreff, sonst meldet „Release“ einen Fehler.
 - [ ] Neustart nur in der Neustart-Zentrale eintragen (`pebs_logs_auswertung.neustart`), nie selbst auslösen.
 - [ ] Dashboard „Sonstiges“, Tab „peBs HA GitHub-Repos“: Zeile des Repos prüfen; Sicherungs-Repo nachziehen.
 - [ ] Ihm sagen, was beim Mitprüfen gefehlt hat und was nicht geprüft ist.
