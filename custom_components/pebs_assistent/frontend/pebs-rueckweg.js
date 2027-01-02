@@ -114,8 +114,9 @@ const aktionVon = (el) => String(el.dataset.aktion || el.dataset.a || "").split(
 const sichtbar = (el) => el.getClientRects().length > 0;
 
 /* Gleichartige Knöpfe einer Karte („Im Berater entscheiden“, „… ansehen“) in der Reihenfolge, in der sie dastehen. */
-const gleichartige = (wurzel, aktion, name) => [...wurzel.querySelectorAll(`[${name}]`)].filter((e) => aktionVon(e) === aktion && sichtbar(e));
-const aktionsMerkmal = (el) => (el.dataset.aktion ? "data-aktion" : el.dataset.a ? "data-a" : "");
+const gleichartige = (wurzel, aktion, name) => [...wurzel.querySelectorAll(`[${name}]`)].filter((e) => aktionVon(e) === aktion && sichtbar(e) && e.matches(KNOPF));
+/* ab 1.127.3: Trägt der Knopf keine Aktion, nur die Kennung (z. B. data-eintrag in „Claude-Aufgaben“), gilt dieses Merkmal. */
+const aktionsMerkmal = (el) => (el.dataset.aktion ? "data-aktion" : el.dataset.a ? "data-a" : EINTRAG.find((n) => el.getAttribute(n)) || "");
 
 /* Der Eintrag um einen Knopf: der nächste Kasten mit eigener Kennung, sonst der größte, in dem nur dieser Knopf seiner
    Art steht. */
@@ -360,10 +361,9 @@ const suchen = (r, wurzel, ohneWarten, nachbarReicht) => {
     const d = fingerabdruck(el);
     if (d) treffer.set(d, [...(treffer.get(d) || []), el]);
   }
-  if (!weg(r.druck)) {
-    const selbst = treffer.get(r.druck);
-    if (selbst) return { knopf: selbst[Math.min(r.mal || 0, selbst.length - 1)], art: "selbst" };
-  }
+  const selbst = treffer.get(r.druck);
+  const derselbe = selbst && { knopf: selbst[Math.min(r.mal || 0, selbst.length - 1)], art: "selbst" };
+  if (derselbe && !weg(r.druck)) return derselbe;
   const da = (d) => d !== r.druck && treffer.has(d) && !weg(d);
   const nachbar = r.eintrag ? (r.danach || []).find(da) || (r.davor || []).find(da) : "";
   if (nachbar && (weg(r.druck) || ohneWarten || nachbarReicht())) return { knopf: treffer.get(nachbar)[0], art: "naechster" };
@@ -372,7 +372,7 @@ const suchen = (r, wurzel, ohneWarten, nachbarReicht) => {
   const kasten = name && [...wurzel.querySelectorAll(`[${name}]`)].find((el) => el.getAttribute(name) === wert && sichtbar(el));
   if (kasten) return { kasten, art: "kasten" };
   const naechster = [...(r.danach || []), ...(r.davor || [])].find(da);
-  return naechster ? { knopf: treffer.get(naechster)[0], art: "nachbar" } : null;
+  return naechster ? { knopf: treffer.get(naechster)[0], art: "nachbar" } : derselbe || null; // erledigt, aber nichts anderes da: dort bleiben
 };
 
 const zurueckkehren = (r) => {

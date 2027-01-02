@@ -32,11 +32,12 @@ class Muster extends HTMLElement{ // steht für jede peBs-Karte: springt über w
   set hass(h){const erst=!this._hass;this._hass=h;if(erst){this._render();setTimeout(()=>{this._d=true;this._render()},400);}}
   eintraege(){const g=OFFEN.gruppen[0];const s=(e)=>/später/.test(e.unter);return [g.eintraege,g.verworfen.filter(s),g.verworfen.filter((e)=>!s(e))];}
   _render(){const [o,s,z]=this._d?this.eintraege():[[],[],[]];
-    const zeile=(e)=>`<div data-hinweis="${e.id}" style="height:110px;border:1px solid #ccc">${e.titel}<button data-aktion="berater|${e.id}">Im Berater</button><button data-aktion="fenster|${e.id}">Fenster</button></div>`;
+    const zeile=(e)=>`<div data-hinweis="${e.id}" style="height:110px;border:1px solid #ccc">${e.titel}<button data-aktion="berater|${e.id}">Im Berater</button><button data-aktion="fenster|${e.id}">Fenster</button><a href="#" data-eintrag="${e.id}">ohne Aktion</a></div>`;
     const teil=(k,l)=>l.length?`<button data-aktion="auf|${k}" aria-expanded="${this._offen.has(k)}">${k} ${l.length}</button>${this._offen.has(k)?l.map(zeile).join(""):""}`:"";
     this.shadowRoot.innerHTML=`<div class="tabs">${["uebersicht","pruefungen"].map((t)=>`<button data-aktion="tab|${t}" class="${this._tab===t?"an":""}">${t}</button>`).join("")}</div>
       <input value="${this._suche}">${this._tab==="pruefungen"?`<div style="height:300px"></div>${o.map(zeile).join("")}${teil("spaeter",s)}${teil("erledigt",z)}`:`<div style="height:500px">Übersicht</div><button data-aktion="hier|liste" aria-expanded="${!!this._hier}">alle</button>${this._hier?`<div class="pebs-ein" data-aktion="nichts">${o.map(zeile).join("")}<div class="pebs-klapp-fuss" data-aktion="hier|liste">Zuklappen</div></div>`:""}`}`;}
-  async tipp(e){const a=e.target.closest("[data-aktion]")?.dataset.aktion.split("|");if(!a)return;
+  async tipp(e){const o=e.target.closest("a[data-eintrag]");if(o){e.preventDefault();return this.hin(o.dataset.eintrag);} // wie „Claude-Aufgaben“: nur die Kennung, keine Aktion
+    const a=e.target.closest("[data-aktion]")?.dataset.aktion.split("|");if(!a)return;
     if(a[0]==="tab"){this._tab=a[1];this._render();}
     if(a[0]==="hier"){this._hier=!this._hier;this._render();} // wie PebsEinblenden: kein Feld, das der Rückweg kennt
     if(a[0]==="auf"){this._offen[this._offen.has(a[1])?"delete":"add"](a[1]);this._render();}
@@ -157,6 +158,19 @@ async def main() -> None:
         m = await pg.evaluate(muster, "h4")
         print("h3 erledigt → h4", y, m, await pg.evaluate("() => meldungen"))
         assert m["tab"] == "pruefungen" and abs(m["y"] - y) < 30 and await pg.evaluate("() => meldungen.length") == 1 and not pg.fehler
+
+        # Knopf nur mit Kennung, ohne data-aktion (ab 1.127.3): erledigt → beim nächsten
+        pg = await neu()
+        el = pg.locator("muster-karte >> a[data-eintrag='h6']")
+        await el.scroll_into_view_if_needed()
+        y = round((await el.bounding_box())["y"])
+        await el.click()
+        await im_berater(pg, "ent:muster|hinweise|h6")
+        await tun(pg, "erledigt")
+        await zurueck(pg)
+        y4 = round((await pg.locator("muster-karte >> a[data-eintrag='h7']").bounding_box())["y"])
+        print("ohne data-aktion: h6 erledigt → h7", y, y4)
+        assert abs(y4 - y) < 30 and not pg.fehler, pg.fehler
 
         # zurückgestellt → wieder geöffnet: derselbe Eintrag, jetzt unter den offenen
         pg = await neu()

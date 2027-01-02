@@ -1644,7 +1644,8 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
   Kasten den Auslöser (data-Angaben am Fuß `.pebs-klapp-fuss`, der wievielte gleiche, in welchem Kasten), `einOeffnen` tippt ihn
   nach der Rückkehr wieder an (ab 1.127.1). Diese Merkmale am Baustein nicht umbenennen.
 - **Die anderen Karten müssen nichts tun**, solange ihr Knopf seine Kennung in einem `data-`Merkmal trägt (`data-aktion="berater|<id>"`
-  oder `data-id`) und dieselbe `eintrag`-Kennung an `oeffnen` geht. Felder mit neuen Namen für Reiter oder Filter: entweder in
+  oder `data-id`) und dieselbe `eintrag`-Kennung an `oeffnen` geht. Ohne `data-aktion`/`data-a` zählt ab 1.127.3 das Merkmal mit der
+  Kennung (`EINTRAG`, z. B. `data-eintrag` in „Claude-Aufgaben“); vorher blieb die Karte nach dem Erledigen dort oben stehen. Felder mit neuen Namen für Reiter oder Filter: entweder in
   `FELDER` aufnehmen oder in der Karte `pebsZustand() { return ["_meinFeld"]; }`. Öffnet eine Karte ein Fenster außerhalb von
   sich, heißt dessen Feld `_dlgHost`.
 - Jede Kennung, zu der eine Karte springt, muss in `assistent_offen` stehen (`eintraege` oder mit `mit_verworfen` in `verworfen`) –
