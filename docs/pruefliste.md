@@ -9,6 +9,25 @@ am Text erkennen lässt. Ob ein Hilfetext **stimmt**, sieht man nur beim Lesen.
 
 Kommt eine Regel dazu, hier eine Zeile ergänzen (und, wenn es geht, im Werkzeug).
 
+## 0. Drei Checklisten (Regel des Nutzers vom 2.1.2027)
+
+Gearbeitet wird wie ein Programm mit Haken, nicht aus dem Kopf:
+
+1. **Globale Checkliste** – kommt in jedem Chat wieder und ist zuerst dran: diese Prüfliste und die Punkte hier darunter.
+2. **Chat-Checkliste** – für jeden Chat neu: alles, was er in diesem Chat haben will. Ist sie abgearbeitet und das Fenster zu,
+   ist sie weg.
+3. **Liste „Bei ihm“** – alles, was er selbst prüfen, tun oder beantworten soll, über alle Chats hinweg. Sie liegt im
+   Gedächtnis (`offene-punkte`), nicht hier im öffentlichen Repo.
+
+- [ ] Die ersten beiden Listen zu Beginn sichtbar als Aufgabenliste anlegen („Global: …“, „Chat: …“), in der Reihenfolge, in der sie dran sind.
+- [ ] Neue Aufträge und neue Dinge zum Prüfen sofort als neuen Punkt anhängen.
+- [ ] Haken erst, wenn der Punkt wirklich erledigt ist; nach einem Umweg zurück zum offenen Punkt.
+- [ ] In den anderen Chats nachsehen, ob etwas davon wichtig ist (Neustart-Zentrale, `aktion: stand`), und es ihm sagen.
+- [ ] Repo, CLAUDE.md und Hilfetexte nachziehen und auf GitHub hochladen.
+- [ ] Jede Anweisung und jede Frage an ihn in die dritte Liste eintragen, Erledigtes dort löschen. Fragt er „Was ist offen?“, kurz
+      antworten: bei dir das, bei mir das.
+- [ ] Am Schluss nur eine Frage: Fehlt noch ein Haken? Erst wenn keiner fehlt, „fertig“ sagen, sonst das Offene nennen.
+
 ## 1. Erklärungen und Neuigkeiten
 
 - [ ] Die Hilfetexte hinter dem Fragezeichen **ganz lesen**, nicht nur einen Punkt ergänzen: Widerspricht ein alter Punkt dem neuen
