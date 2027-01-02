@@ -13,13 +13,15 @@ Kommt eine Regel dazu, hier eine Zeile ergänzen (und, wenn es geht, im Werkzeug
 
 Gearbeitet wird wie ein Programm mit Haken, nicht aus dem Kopf:
 
-1. **Globale Checkliste** – kommt in jedem Chat wieder und ist zuerst dran: diese Prüfliste und die Punkte hier darunter.
-2. **Chat-Checkliste** – für jeden Chat neu: alles, was er in diesem Chat haben will. Ist sie abgearbeitet und das Fenster zu,
+1. **Globale Checkliste („Claude global 1, 2, …“)** – kommt in jedem Chat wieder und ist zuerst dran: diese Prüfliste und die Punkte hier darunter.
+2. **Chat-Checkliste („Claude aktuell 1, 2, …“)** – für jeden Chat neu: alles, was er in diesem Chat haben will. Ist sie abgearbeitet und das Fenster zu,
    ist sie weg.
-3. **Liste „Bei ihm“** – alles, was er selbst prüfen, tun oder beantworten soll, über alle Chats hinweg. Sie liegt im
+3. **Seine To-Dos („… To-Do 1, 2, …“, mit seinem Kurznamen davor)** – alles, was er selbst prüfen, tun oder beantworten soll, über alle Chats hinweg. Sie liegt im
    Gedächtnis (`offene-punkte`), nicht hier im öffentlichen Repo.
 
-- [ ] Die ersten beiden Listen zu Beginn sichtbar als Aufgabenliste anlegen („Global: …“, „Chat: …“), in der Reihenfolge, in der sie dran sind.
+- [ ] Die ersten beiden Listen zu Beginn sichtbar als Aufgabenliste anlegen, in der Reihenfolge, in der sie dran sind.
+- [ ] Jeden Punkt mit ausgeschriebenem Namen und Nummer nennen, damit er mit der Nummer antworten kann. Eine Nummer bleibt fest und
+      wird nach dem Erledigen nicht neu vergeben.
 - [ ] Neue Aufträge und neue Dinge zum Prüfen sofort als neuen Punkt anhängen.
 - [ ] Haken erst, wenn der Punkt wirklich erledigt ist; nach einem Umweg zurück zum offenen Punkt.
 - [ ] In den anderen Chats nachsehen, ob etwas davon wichtig ist (Neustart-Zentrale, `aktion: stand`), und es ihm sagen.
