@@ -1640,6 +1640,9 @@ Das Repo ist öffentlich. Seit 6.12.2026 gilt (so für alle peBs-Repos festgeleg
   Tipp folgen Karte, Knopf und die gleichartigen Knöpfe davor/danach; dazu die Ansicht der Karte (Felder, auf die `FELDER`
   passt: Reiter, Person, Filter, Suche, Aufgeklapptes). Die Kennung steht als `?pebs_rueck=…` im Link zurück und in der
   Adresse der Ausgangsseite (Zurück-Geste). `stand` merkt sich, was inzwischen erledigt ist. Nur im Browser (localStorage).
+- An Ort und Stelle Aufgeklapptes (`PebsEinblenden`, Kästen `.pebs-ein`) steht in keinem Feld der Karte: `einLesen` merkt sich je
+  Kasten den Auslöser (data-Angaben am Fuß `.pebs-klapp-fuss`, der wievielte gleiche, in welchem Kasten), `einOeffnen` tippt ihn
+  nach der Rückkehr wieder an (ab 1.127.1). Diese Merkmale am Baustein nicht umbenennen.
 - **Die anderen Karten müssen nichts tun**, solange ihr Knopf seine Kennung in einem `data-`Merkmal trägt (`data-aktion="berater|<id>"`
   oder `data-id`) und dieselbe `eintrag`-Kennung an `oeffnen` geht. Felder mit neuen Namen für Reiter oder Filter: entweder in
   `FELDER` aufnehmen oder in der Karte `pebsZustand() { return ["_meinFeld"]; }`. Öffnet eine Karte ein Fenster außerhalb von

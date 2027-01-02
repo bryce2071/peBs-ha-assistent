@@ -140,6 +140,50 @@ const alle = (name) => {
   return aus;
 };
 
+/* An Ort und Stelle Aufgeklapptes (gemeinsamer Baustein PebsEinblenden, Kästen .pebs-ein): Die Karte merkt es sich nicht in
+   einem Feld. Gemerkt wird je Kasten, was ihn geöffnet hat (data-Angaben, wievielter gleicher, in welchem Kasten); bei der
+   Rückkehr wird dort wieder getippt (ab 1.127.1). */
+const einMerkmal = (el) => [...el.attributes].filter((a) => a.name.startsWith("data-") && !a.name.startsWith("data-pebs")).map((a) => `${a.name}=${a.value}`).sort().join("\n");
+const einGleiche = (wurzel, innen, merkmal) => [...(innen || wurzel).querySelectorAll("[data-aktion], [data-a]")]
+  .filter((x) => !x.classList.contains("pebs-klapp-fuss") && (x.closest(".pebs-ein") || null) === (innen || null) && einMerkmal(x) === merkmal);
+const einLesen = (karte) => {
+  const wurzel = karte.shadowRoot;
+  const kaesten = [...wurzel.querySelectorAll(".pebs-ein")].slice(0, 60);
+  const aus = [];
+  for (const k of kaesten) {
+    const fuss = [...k.children].reverse().find((x) => x.classList.contains("pebs-klapp-fuss"));
+    const innen = k.parentElement?.closest(".pebs-ein") || null;
+    const in_ = innen ? kaesten.indexOf(innen) : -1;
+    const merkmal = fuss ? einMerkmal(fuss) : "";
+    const wievielter = aus.filter((x) => x.in === in_ && x.m === merkmal).length;
+    const gleiche = einGleiche(wurzel, innen, merkmal);
+    const n = gleiche.indexOf(gleiche.filter((x) => x.getAttribute("aria-expanded") === "true")[wievielter]);
+    aus.push({ in: in_, m: merkmal, n: Math.max(0, n) });
+  }
+  return aus;
+};
+/* Alles öffnen, was sich gerade öffnen lässt. Antwort: Nummern, die noch fehlen. */
+const einOeffnen = (karte, liste, offen) => {
+  const wurzel = karte.shadowRoot;
+  const kasten = (i) => { // der Kasten steht hinter seinem Auslöser – über die data-Angaben seines Fußes wiederzufinden
+    const e = liste[i];
+    const innen = e.in >= 0 ? kasten(e.in) : null;
+    if (e.in >= 0 && !innen) return null;
+    const da = [...(innen || wurzel).querySelectorAll(".pebs-ein")].filter((k) => (k.parentElement?.closest(".pebs-ein") || null) === innen
+      && [...k.children].some((x) => x.classList.contains("pebs-klapp-fuss") && einMerkmal(x) === e.m));
+    return da[liste.slice(0, i).filter((x) => x.in === e.in && x.m === e.m).length] || null;
+  };
+  return offen.filter((i) => {
+    const e = liste[i];
+    const innen = e.in >= 0 ? kasten(e.in) : null;
+    if (e.in >= 0 && !innen) return true;
+    const el = einGleiche(wurzel, innen, e.m)[e.n];
+    if (!el) return true;
+    if (el.getAttribute("aria-expanded") !== "true") el.click();
+    return false;
+  });
+};
+
 // ------------------------------------------------------------------ Merken
 
 /* Was angetippt wurde: Merkmale und Höhe des Knopfs, sein Eintrag und die gleichartigen Knöpfe davor und dahinter. Gleich
@@ -203,7 +247,7 @@ export const merken = (auftrag, zurueck) => {
   const gespeichert = lesen();
   gespeichert[id] = {
     id, zeit: Date.now(), y: 120,
-    karten: tipp.karten.map((k) => ({ name: k.localName, nr: Math.max(0, alle(k.localName).indexOf(k)), felder: ansichtLesen(k) })),
+    karten: tipp.karten.map((k) => ({ name: k.localName, nr: Math.max(0, alle(k.localName).indexOf(k)), felder: ansichtLesen(k), ein: einLesen(k) })),
     ziel: String(auftrag.ziel || ""), gruppe: String(auftrag.gruppe || ""), eintrag: String(auftrag.eintrag || ""),
     ...(tipp.bild || {}),
   };
@@ -336,6 +380,7 @@ const zurueckkehren = (r) => {
   laufSeite = location.pathname;
   const beginn = Date.now();
   const gesetzt = new Map(); // Karte → wie oft ihre Ansicht gesetzt wurde
+  const ein = new Map(); // Karte → an Ort und Stelle Aufgeklapptes, das noch zu öffnen ist
   const hand = handHorcher();
   let gefunden = 0;
   let seitDaten = 0;
@@ -347,6 +392,7 @@ const zurueckkehren = (r) => {
     const um = Date.now();
     if (um - beginn > WARTEN || (gefunden && (hand.eigenes || um - gefunden > HALTEN))) { hand.ende(); return; }
     let innen = null;
+    let klappen = 0; // an Ort und Stelle Aufgeklapptes, das noch fehlt
     for (const k of r.karten) {
       const auf = alle(k.name);
       innen = auf[k.nr] || auf[0] || null;
@@ -356,11 +402,19 @@ const zurueckkehren = (r) => {
         gesetzt.set(innen, { mal: g.mal + 1, zeit: um });
         ansichtSetzen(innen, k.felder);
       }
+      if (k.ein?.length && !gefunden && !hand.eigenes) {
+        const e = ein.get(k) || { offen: k.ein.map((_x, i) => i), seit: um };
+        if (e.offen.length) {
+          const fehlt = einOeffnen(innen, k.ein, e.offen);
+          ein.set(k, { offen: fehlt, seit: fehlt.length < e.offen.length ? um : e.seit });
+        } else ein.set(k, e);
+        klappen += ein.get(k).offen.length && um - Math.max(ein.get(k).seit, seitDaten || um) < 900 ? 1 : 0; // was es nicht mehr gibt, hält nicht auf
+      }
     }
     if (innen) {
       const laenge = innen.shadowRoot.querySelectorAll("button, [data-aktion], [data-a]").length;
       if (!seitDaten && laenge > 3) seitDaten = um; // die Karte hat Inhalt
-      const fund = suchen(r, innen.shadowRoot, !!gefunden || (seitDaten && um - seitDaten > 3000), () => { seitNachbar ||= um; return um - seitNachbar > 800; });
+      const fund = klappen ? null : suchen(r, innen.shadowRoot, !!gefunden || (seitDaten && um - seitDaten > 3000), () => { seitNachbar ||= um; return um - seitNachbar > 800; });
       const el = fund && (fund.kasten || eintragUm(fund.knopf, r.aktion, r.merkmal));
       if (el) {
         if (!gefunden) {

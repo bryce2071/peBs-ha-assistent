@@ -35,9 +35,10 @@ class Muster extends HTMLElement{ // steht für jede peBs-Karte: springt über w
     const zeile=(e)=>`<div data-hinweis="${e.id}" style="height:110px;border:1px solid #ccc">${e.titel}<button data-aktion="berater|${e.id}">Im Berater</button><button data-aktion="fenster|${e.id}">Fenster</button></div>`;
     const teil=(k,l)=>l.length?`<button data-aktion="auf|${k}" aria-expanded="${this._offen.has(k)}">${k} ${l.length}</button>${this._offen.has(k)?l.map(zeile).join(""):""}`:"";
     this.shadowRoot.innerHTML=`<div class="tabs">${["uebersicht","pruefungen"].map((t)=>`<button data-aktion="tab|${t}" class="${this._tab===t?"an":""}">${t}</button>`).join("")}</div>
-      <input value="${this._suche}">${this._tab==="pruefungen"?`<div style="height:300px"></div>${o.map(zeile).join("")}${teil("spaeter",s)}${teil("erledigt",z)}`:"<div style='height:900px'>Übersicht</div>"}`;}
+      <input value="${this._suche}">${this._tab==="pruefungen"?`<div style="height:300px"></div>${o.map(zeile).join("")}${teil("spaeter",s)}${teil("erledigt",z)}`:`<div style="height:500px">Übersicht</div><button data-aktion="hier|liste" aria-expanded="${!!this._hier}">alle</button>${this._hier?`<div class="pebs-ein" data-aktion="nichts">${o.map(zeile).join("")}<div class="pebs-klapp-fuss" data-aktion="hier|liste">Zuklappen</div></div>`:""}`}`;}
   async tipp(e){const a=e.target.closest("[data-aktion]")?.dataset.aktion.split("|");if(!a)return;
     if(a[0]==="tab"){this._tab=a[1];this._render();}
+    if(a[0]==="hier"){this._hier=!this._hier;this._render();} // wie PebsEinblenden: kein Feld, das der Rückweg kennt
     if(a[0]==="auf"){this._offen[this._offen.has(a[1])?"delete":"add"](a[1]);this._render();}
     if(a[0]==="berater"){this._render(); /* zeichnet neu, der Knopf ist weg */await this.hin(a[1]);}
     if(a[0]==="fenster"){this._dlgHost=document.createElement("div");this._dlgHost.attachShadow({mode:"open"}).innerHTML="<button>Im Berater</button>";
@@ -133,6 +134,16 @@ async def main() -> None:
             m = await pg.evaluate(muster, f"h{nr}")
             print(f"h{nr}", y, m)
             assert m["tab"] == "pruefungen" and m["suche"] == "abc" and abs(m["y"] - y) < 12 and m["adresse"] == "/seite/muster" and not pg.fehler, pg.fehler
+
+        # an Ort und Stelle aufgeklappt (Kasten .pebs-ein): ist nach der Rückkehr wieder offen
+        pg = await neu(reiter=False)
+        await pg.click("muster-karte >> [data-aktion='hier|liste']")
+        y = await hin(pg, "berater|h7")
+        await im_berater(pg, "ent:muster|hinweise|h7")
+        await zurueck(pg)
+        m = await pg.evaluate(muster, "h7")
+        print("an Ort und Stelle", y, m)
+        assert m["tab"] == "uebersicht" and m["y"] is not None and abs(m["y"] - y) < 12 and not pg.fehler, pg.fehler
 
         # im Berater erledigt: zurück beim nächsten, auch nach Neuladen der Seite dort
         pg = await neu()
